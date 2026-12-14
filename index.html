@@ -20,4 +20,3332 @@
     /* Tùy chỉnh thanh cuộn cho bảng ma trận rộng */
     .matrix-scroll::-webkit-scrollbar {
       height: 10px;
-      width: 10
+      width: 10px;
+    }
+    .matrix-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
+    }
+    .matrix-scroll::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      border-radius: 9999px;
+      border: 2px solid #f1f5f9;
+    }
+    .matrix-scroll::-webkit-scrollbar-thumb:hover {
+      background: #64748b;
+    }
+
+    /* Hiệu ứng nổi bật ô thuộc về cán bộ đang được chọn */
+    .cell-matched {
+      background-color: #fef08a !important;
+      box-shadow: inset 0 0 0 2px #eab308;
+    }
+
+    /* Làm mờ nhẹ các ô không thuộc cán bộ đang chọn khi đang lọc */
+    .cell-dimmed {
+      opacity: 0.42;
+      transition: opacity 0.2s ease;
+    }
+
+    /* Hiệu ứng ô đang được chỉnh sửa ở chế độ quản lý */
+    .cell-editing {
+      background-color: #eff6ff !important;
+      box-shadow: inset 0 0 0 2px #2563eb;
+      z-index: 15;
+    }
+
+    @keyframes pulseSoft {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.03); }
+    }
+    .badge-active-match {
+      animation: pulseSoft 1.4s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen antialiased selection:bg-blue-200 selection:text-blue-950">
+  <!-- Toast / Thông báo trạng thái không dùng alert() -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-3 sm:px-0"></div>
+
+  <!-- Khung ứng dụng chính -->
+  <div class="max-w-[1680px] mx-auto px-3 sm:px-5 lg:px-7 py-4 sm:py-6 space-y-5">
+
+    <!-- 1. PHẦN ĐẦU HÀNH CHÍNH & TRẠNG THÁI QUẢN LÝ -->
+    <header id="app-header" class="bg-white/95 backdrop-blur-xs rounded-3xl shadow-sm ring-1 ring-slate-200/80 overflow-hidden"></header>
+
+    <!-- 1B. THANH THÔNG TIN THỜI GIAN THỰC (MÚI GIỜ VIỆT NAM UTC+7) -->
+    <section id="live-status-bar" aria-label="Thông tin trực ca theo thời gian thực"></section>
+
+    <!-- 2. THANH CHỌN NHANH CÁN BỘ & TÌM KIẾM -->
+    <section id="officer-filter-bar" class="bg-white/95 backdrop-blur-xs rounded-3xl shadow-sm ring-1 ring-slate-200/80 p-4 sm:p-5"></section>
+
+    <!-- 3. BẢNG TÓM TẮT LỊCH TRỰC CÁ NHÂN (HIỂN THỊ KHI CHỌN CÁN BỘ) -->
+    <section id="personal-summary-section" class="hidden"></section>
+
+    <!-- 4. BẢNG MA TRẬN PHÂN VỊ TRÍ TRỰC TOÀN TUẦN (ƯU TIÊN TRUNG TÂM) -->
+    <section class="bg-white/95 backdrop-blur-xs rounded-3xl shadow-sm ring-1 ring-slate-200/80 overflow-hidden">
+      <!-- Thanh tiêu đề và chú thích màu sắc ma trận -->
+      <div class="px-4 sm:px-6 py-4 border-b border-slate-200/80 bg-gradient-to-r from-sky-50/70 via-white to-indigo-50/50 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="w-1.5 h-5 rounded-full bg-gradient-to-b from-sky-600 to-indigo-700 inline-block"></span>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
+              Bảng phân công vị trí trực
+            </h2>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-100/90 text-sky-900 ring-1 ring-sky-200/70">
+              15/12/2026 – 21/12/2026
+            </span>
+            <span id="matrix-mode-pill" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100/90 text-emerald-900 ring-1 ring-emerald-200/70">
+              Chế độ xem tra cứu
+            </span>
+          </div>
+          <p id="matrix-helper-text" class="hidden text-xs sm:text-sm text-slate-600 mt-1"></p>
+        </div>
+      </div>
+
+      <!-- Khung bảng ma trận cuộn ngang/dọc mượt mà -->
+      <div class="matrix-scroll overflow-x-auto">
+        <table id="duty-matrix-table" class="w-full border-collapse text-center text-xs sm:text-sm min-w-[1260px]">
+          <thead>
+            <!-- Hàng tiêu đề nhóm lớn -->
+            <tr class="text-white font-extrabold tracking-wide">
+              <th rowspan="3" class="border border-slate-700 bg-slate-900 px-2.5 py-2.5 sticky left-0 z-20 min-w-[54px]">
+                THỨ
+              </th>
+              <th rowspan="3" class="border border-slate-700 bg-slate-900 px-3 py-2.5 sticky left-[54px] z-20 min-w-[88px]">
+                NGÀY
+              </th>
+              <th colspan="4" class="border border-sky-800 bg-sky-900 px-3 py-2 uppercase">
+                ĐƯỜNG CHC
+              </th>
+              <th rowspan="3" class="border border-teal-800 bg-teal-900 px-3 py-2.5 min-w-[104px] uppercase">
+                SẢNH<br><span class="font-normal text-[10px] text-teal-200 normal-case">(Phục vụ theo chuyến bay)</span>
+              </th>
+              <th rowspan="3" class="border border-teal-800 bg-teal-800 px-3 py-2.5 min-w-[108px]">
+                Sân đỗ TB<br><span class="font-normal text-[10px] text-teal-200 normal-case">(Phục vụ theo chuyến bay)</span>
+              </th>
+              <th colspan="3" class="border border-indigo-800 bg-indigo-950 px-3 py-2 uppercase">
+                CAMERA, KHẨN NGUY
+              </th>
+              <th rowspan="3" class="border border-amber-700 bg-amber-800 px-2.5 py-2.5 min-w-[88px]">
+                Kíp<br>Trưởng
+              </th>
+              <th rowspan="3" class="border border-emerald-800 bg-emerald-900 px-2.5 py-2.5 min-w-[88px]">
+                Hành<br>Chính
+              </th>
+              <th rowspan="3" class="border border-rose-800 bg-rose-900 px-3 py-2.5 min-w-[104px]">
+                Ghi Chú<br><span class="font-normal text-[10px] text-rose-200">(Công tác, học)</span>
+              </th>
+            </tr>
+
+            <!-- Hàng tiêu đề phân khu / ca -->
+            <tr class="text-white font-bold text-xs">
+              <th rowspan="2" class="border border-sky-800 bg-sky-800 px-2.5 py-2 min-w-[84px]">
+                B3
+              </th>
+              <th colspan="3" class="border border-sky-800 bg-sky-800 px-2.5 py-1.5">
+                B6 - Cổng 4
+              </th>
+              <th class="border border-indigo-800 bg-indigo-900 px-2.5 py-1.5 min-w-[106px]">
+                Sáng
+              </th>
+              <th class="border border-indigo-800 bg-indigo-900 px-2.5 py-1.5 min-w-[106px]">
+                Chiều
+              </th>
+              <th class="border border-indigo-800 bg-indigo-900 px-2.5 py-1.5 min-w-[106px]">
+                Đêm
+              </th>
+            </tr>
+
+            <!-- Hàng khung giờ chi tiết -->
+            <tr class="text-[11px] font-semibold">
+              <th class="border border-sky-700 bg-sky-100 text-sky-950 px-2 py-1.5 min-w-[88px]">
+                6h-12h
+              </th>
+              <th class="border border-sky-700 bg-sky-100 text-sky-950 px-2 py-1.5 min-w-[88px]">
+                12h-19h
+              </th>
+              <th class="border border-sky-700 bg-sky-100 text-sky-950 px-2 py-1.5 min-w-[88px]">
+                19h-6h
+              </th>
+              <th class="border border-indigo-700 bg-indigo-100 text-indigo-950 px-2 py-1.5">
+                06h-12h
+              </th>
+              <th class="border border-indigo-700 bg-indigo-100 text-indigo-950 px-2 py-1.5">
+                12h-19h
+              </th>
+              <th class="border border-indigo-700 bg-indigo-100 text-indigo-950 px-2 py-1.5">
+                19h-06h
+              </th>
+            </tr>
+
+            <!-- Hàng đánh số cột 1 -> 14 theo biểu mẫu -->
+            <tr class="bg-slate-200/90 text-slate-700 font-bold text-[11px]">
+              <th class="border border-slate-300 px-1.5 py-1 sticky left-0 z-20 bg-slate-200">1</th>
+              <th class="border border-slate-300 px-1.5 py-1 sticky left-[54px] z-20 bg-slate-200">2</th>
+              <th class="border border-slate-300 px-1.5 py-1">3</th>
+              <th class="border border-slate-300 px-1.5 py-1">4</th>
+              <th class="border border-slate-300 px-1.5 py-1">5</th>
+              <th class="border border-slate-300 px-1.5 py-1">6</th>
+              <th class="border border-slate-300 px-1.5 py-1">7</th>
+              <th class="border border-slate-300 px-1.5 py-1">8</th>
+              <th class="border border-slate-300 px-1.5 py-1">9</th>
+              <th class="border border-slate-300 px-1.5 py-1">10</th>
+              <th class="border border-slate-300 px-1.5 py-1">11</th>
+              <th class="border border-slate-300 px-1.5 py-1">12</th>
+              <th class="border border-slate-300 px-1.5 py-1">13</th>
+              <th class="border border-slate-300 px-1.5 py-1">14</th>
+            </tr>
+          </thead>
+          <tbody id="matrix-tbody" class="divide-y divide-slate-200"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- MODAL ĐĂNG NHẬP QUẢN LÝ -->
+  <div id="login-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden">
+      <div class="px-6 py-4 bg-gradient-to-r from-blue-950 to-blue-900 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-amber-400/20 border border-amber-300/40 flex items-center justify-center text-amber-300 font-extrabold">
+            🔐
+          </div>
+          <div>
+            <h3 class="text-base font-extrabold">Đăng Nhập Chế Độ Quản Lý</h3>
+            <p class="text-xs text-blue-200">Chỉnh sửa trực tiếp vị trí trực trên bảng ma trận</p>
+          </div>
+        </div>
+        <button id="close-login-modal-btn" type="button" class="text-blue-200 hover:text-white rounded-lg p-1.5 transition" aria-label="Đóng">
+          ✕
+        </button>
+      </div>
+
+      <form id="login-form" class="p-6 space-y-4">
+        <div>
+          <label for="admin-username" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+            Tài khoản quản lý
+          </label>
+          <input
+            id="admin-username"
+            type="text"
+            placeholder="Nhập tên tài khoản quản lý..."
+            autocomplete="username"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+          />
+        </div>
+
+        <div>
+          <label for="admin-password" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+            Mật khẩu quản lý
+          </label>
+          <input
+            id="admin-password"
+            type="password"
+            placeholder="Nhập mật khẩu quản lý..."
+            autocomplete="current-password"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+          />
+        </div>
+
+        <div id="login-error-msg" class="hidden px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700"></div>
+
+        <div class="flex items-center justify-end gap-2.5 pt-2">
+          <button
+            id="cancel-login-btn"
+            type="button"
+            class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 text-sm font-semibold transition"
+          >
+            Hủy
+          </button>
+          <button
+            type="submit"
+            class="px-5 py-2.5 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-sm font-bold shadow-sm transition"
+          >
+            Xác nhận đăng nhập
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. DỮ LIỆU GỐC & CẤU HÌNH CỘT MA TRẬN (TUẦN 51 NĂM 2026: 15/12 - 21/12)
+     * =========================================================================
+     */
+    const STORAGE_KEY = 'ANKS_TUAN_51_2026_MATRIX_V3';
+    const HEADER_STORAGE_KEY = 'ANKS_TUAN_51_2026_HEADER_V1';
+    const PROFILES_STORAGE_KEY = 'ANKS_TUAN_51_2026_OFFICER_PROFILES_V1';
+    const CREDENTIALS_STORAGE_KEY = 'ANKS_TUAN_51_2026_ADMIN_CREDENTIALS_V1';
+    const ADMIN_AUTH_KEY = 'ANKS_TUAN_51_2026_ADMIN_AUTH';
+    const ADMIN_FIRST_LOGIN_DONE_KEY = 'ANKS_TUAN_51_2026_ADMIN_FIRST_LOGIN_DONE';
+    const INITIAL_ADMIN_USERNAME = 'quanlyanhk';
+    const INITIAL_ADMIN_PASSWORD = 'anhk01012026';
+    const VIETNAM_TIMEZONE = 'Asia/Ho_Chi_Minh';
+
+    const DEFAULT_HEADER_CONFIG = {
+      unitName: 'PHÒNG QUẢN LÝ XUẤT NHẬP CẢNH',
+      teamName: 'ĐỘI AN NINH HÀNG KHÔNG',
+      mainTitle: 'HỆ THỐNG QUẢN LÝ & TRA CỨU PHÂN CÔNG CÔNG TÁC KIỂM SOÁT AN NINH HÀNG KHÔNG',
+      weekText: 'Tuần 51 năm 2026',
+      dateRangeText: '(Từ ngày 15/12/2026 đến ngày 21/12/2026)',
+      logoUrl: '',
+      logoScale: 90,
+      headerBgUrl: '',
+      headerBgZoom: 85,
+      pageBgUrl: '',
+      pageBgOpacity: 85
+    };
+
+    const DEFAULT_SCHEDULE_DATA = [
+      {
+        id: '2026-12-14',
+        dow: '2',
+        dowLabel: 'Thứ 2',
+        date: '14/12/26',
+        fullDate: '14/12/2026',
+        isWeekend: false,
+        adminOnly: true,
+        b3: 'CSNV',
+        b6_6_12: '',
+        b6_12_19: '',
+        b6_19_6: '',
+        sanh: '',
+        sanDoTB: '',
+        camSang: '',
+        camChieu: '',
+        camDem: '',
+        kipTruong: '',
+        hanhChinh: 'Chính',
+        ghiChu: ''
+      },
+      {
+        id: '2026-12-15',
+        dow: '3',
+        dowLabel: 'Thứ 3',
+        date: '15/12/26',
+        fullDate: '15/12/2026',
+        isWeekend: false,
+        b3: 'CSNV',
+        b6_6_12: 'Cường',
+        b6_12_19: 'Tài',
+        b6_19_6: 'Hiệp',
+        sanh: 'Hoàng',
+        sanDoTB: 'Hiếu',
+        camSang: 'Dũng,Thái',
+        camChieu: 'Quyết,Hùng',
+        camDem: 'Dũng,Thái',
+        kipTruong: 'Toại',
+        hanhChinh: '',
+        ghiChu: 'Chính'
+      },
+      {
+        id: '2026-12-16',
+        dow: '4',
+        dowLabel: 'Thứ 4',
+        date: '16/12/26',
+        fullDate: '16/12/2026',
+        isWeekend: false,
+        b3: 'CSNV',
+        b6_6_12: 'Giới',
+        b6_12_19: 'Cường',
+        b6_19_6: 'Tài',
+        sanh: 'Hùng',
+        sanDoTB: 'Hải',
+        camSang: 'Hưng,Hiếu',
+        camChieu: 'Quyết,Hoàng',
+        camDem: 'Hưng,Hiếu',
+        kipTruong: 'Toại',
+        hanhChinh: '',
+        ghiChu: 'Chính'
+      },
+      {
+        id: '2026-12-17',
+        dow: '5',
+        dowLabel: 'Thứ 5',
+        date: '17/12/26',
+        fullDate: '17/12/2026',
+        isWeekend: false,
+        b3: 'CSNV',
+        b6_6_12: 'Hiệp',
+        b6_12_19: 'Giới',
+        b6_19_6: 'Cường',
+        sanh: 'Quyết',
+        sanDoTB: 'Hoàng',
+        camSang: 'Thái,Hùng',
+        camChieu: 'Hải,Dũng',
+        camDem: 'Thái,Hùng',
+        kipTruong: 'Toại',
+        hanhChinh: '',
+        ghiChu: 'Chính'
+      },
+      {
+        id: '2026-12-18',
+        dow: '6',
+        dowLabel: 'Thứ 6',
+        date: '18/12/26',
+        fullDate: '18/12/2026',
+        isWeekend: false,
+        b3: 'CSNV',
+        b6_6_12: 'Tài',
+        b6_12_19: 'Hiệp',
+        b6_19_6: 'Giới',
+        sanh: 'Dũng',
+        sanDoTB: 'Hiếu',
+        camSang: 'Hoàng,Quyết',
+        camChieu: 'Hưng,Hải',
+        camDem: 'Chính,Quyết',
+        kipTruong: 'Toại',
+        hanhChinh: '',
+        ghiChu: ''
+      },
+      {
+        id: '2026-12-19',
+        dow: '7',
+        dowLabel: 'Thứ 7',
+        date: '19/12/26',
+        fullDate: '19/12/2026',
+        isWeekend: true,
+        b3: 'CSNV',
+        b6_6_12: 'Cường',
+        b6_12_19: 'Tài',
+        b6_19_6: 'Hiệp',
+        sanh: 'Hải',
+        sanDoTB: 'Hoàng',
+        camSang: 'Thái,Dũng',
+        camChieu: 'Hưng,Hiếu',
+        camDem: 'Thái,Dũng',
+        kipTruong: 'Toại',
+        hanhChinh: 'Hùng',
+        ghiChu: ''
+      },
+      {
+        id: '2026-12-20',
+        dow: 'CN',
+        dowLabel: 'Chủ Nhật',
+        date: '20/12/26',
+        fullDate: '20/12/2026',
+        isWeekend: true,
+        b3: 'CSNV',
+        b6_6_12: 'Giới',
+        b6_12_19: 'Cường',
+        b6_19_6: 'Tài',
+        sanh: 'Hùng',
+        sanDoTB: 'Hải',
+        camSang: 'Hưng,Hiếu',
+        camChieu: 'Quyết,Hoàng',
+        camDem: 'Hưng,Hiếu',
+        kipTruong: 'Toại',
+        hanhChinh: 'Chính',
+        ghiChu: ''
+      },
+      {
+        id: '2026-12-21',
+        dow: '2',
+        dowLabel: 'Thứ 2',
+        date: '21/12/26',
+        fullDate: '21/12/2026',
+        isWeekend: false,
+        b3: 'CSNV',
+        b6_6_12: 'Thái',
+        b6_12_19: 'Hiệp',
+        b6_19_6: 'Cường',
+        sanh: 'Quyết',
+        sanDoTB: 'Hoàng',
+        camSang: 'Chính,Hải',
+        camChieu: 'Hùng,Dũng',
+        camDem: 'Chính,Hải',
+        kipTruong: 'Toại',
+        hanhChinh: 'Giới',
+        ghiChu: ''
+      }
+    ];
+
+    /**
+     * Cấu hình 12 cột vị trí/ghi chú (tương ứng cột 3 -> 14 trên bảng).
+     */
+    const COLUMN_DEFINITIONS = [
+      {
+        key: 'b3',
+        group: 'ĐƯỜNG CHC',
+        label: 'Đường CHC - B3',
+        shortPos: 'Đường CHC (B3)',
+        shift: 'Cả ngày',
+        shiftSlot: null,
+        baseBg: 'bg-sky-50/40',
+        isNightShift: false
+      },
+      {
+        key: 'b6_6_12',
+        group: 'ĐƯỜNG CHC',
+        label: 'B6 - Cổng 4 (6h-12h)',
+        shortPos: 'Đường CHC - B6 Cổng 4',
+        shift: 'Sáng (6h-12h)',
+        shiftSlot: 'morning',
+        baseBg: 'bg-sky-50/30',
+        isNightShift: false
+      },
+      {
+        key: 'b6_12_19',
+        group: 'ĐƯỜNG CHC',
+        label: 'B6 - Cổng 4 (12h-19h)',
+        shortPos: 'Đường CHC - B6 Cổng 4',
+        shift: 'Chiều (12h-19h)',
+        shiftSlot: 'afternoon',
+        baseBg: 'bg-sky-50/30',
+        isNightShift: false
+      },
+      {
+        key: 'b6_19_6',
+        group: 'ĐƯỜNG CHC',
+        label: 'B6 - Cổng 4 (19h-6h)',
+        shortPos: 'Đường CHC - B6 Cổng 4',
+        shift: 'Đêm (19h-6h)',
+        shiftSlot: 'night',
+        baseBg: 'bg-sky-50/30',
+        isNightShift: true
+      },
+      {
+        key: 'sanh',
+        group: 'SẢNH',
+        label: 'SẢNH (Phục vụ theo chuyến bay)',
+        shortPos: 'SẢNH',
+        shift: 'Phục vụ theo chuyến bay',
+        shiftSlot: null,
+        baseBg: 'bg-teal-50/35',
+        isNightShift: false
+      },
+      {
+        key: 'sanDoTB',
+        group: 'Sân đỗ TB',
+        label: 'Sân đỗ TB (Phục vụ theo chuyến bay)',
+        shortPos: 'Sân đỗ TB',
+        shift: 'Phục vụ theo chuyến bay',
+        shiftSlot: null,
+        baseBg: 'bg-teal-50/35',
+        isNightShift: false
+      },
+      {
+        key: 'camSang',
+        group: 'CAMERA, KHẨN NGUY',
+        label: 'Camera, Khẩn nguy - Sáng (06h-12h)',
+        shortPos: 'Camera, Khẩn nguy',
+        shift: 'Sáng (06h-12h)',
+        shiftSlot: 'morning',
+        baseBg: 'bg-indigo-50/40',
+        isNightShift: false
+      },
+      {
+        key: 'camChieu',
+        group: 'CAMERA, KHẨN NGUY',
+        label: 'Camera, Khẩn nguy - Chiều (12h-19h)',
+        shortPos: 'Camera, Khẩn nguy',
+        shift: 'Chiều (12h-19h)',
+        shiftSlot: 'afternoon',
+        baseBg: 'bg-indigo-50/40',
+        isNightShift: false
+      },
+      {
+        key: 'camDem',
+        group: 'CAMERA, KHẨN NGUY',
+        label: 'Camera, Khẩn nguy - Đêm (19h-06h)',
+        shortPos: 'Camera, Khẩn nguy',
+        shift: 'Đêm (19h-06h)',
+        shiftSlot: 'night',
+        baseBg: 'bg-indigo-50/40',
+        isNightShift: true
+      },
+      {
+        key: 'kipTruong',
+        group: 'Kíp Trưởng',
+        label: 'Kíp Trưởng',
+        shortPos: 'Kíp Trưởng',
+        shift: 'Trực kíp',
+        shiftSlot: null,
+        baseBg: 'bg-amber-50/45',
+        isNightShift: false
+      },
+      {
+        key: 'hanhChinh',
+        group: 'Hành Chính',
+        label: 'Hành Chính',
+        shortPos: 'Hành Chính',
+        shift: 'Hành chính',
+        shiftSlot: null,
+        baseBg: 'bg-emerald-50/45',
+        isNightShift: false
+      },
+      {
+        key: 'ghiChu',
+        group: 'Ghi Chú',
+        label: 'Ghi Chú (Công tác, học)',
+        shortPos: 'Ghi Chú',
+        shift: 'Công tác / Học',
+        shiftSlot: null,
+        baseBg: 'bg-rose-50/35',
+        isNightShift: false
+      }
+    ];
+
+    /**
+     * =========================================================================
+     * 2. TRẠNG THÁI ỨNG DỤNG (STATE) & LƯU TRỮ AN TOÀN
+     * =========================================================================
+     */
+    const memoryFallbackStorage = new Map();
+
+    function safeStorageGet(key) {
+      try {
+        return localStorage.getItem(key);
+      } catch (err) {
+        return memoryFallbackStorage.has(key) ? memoryFallbackStorage.get(key) : null;
+      }
+    }
+
+    function safeStorageSet(key, val) {
+      memoryFallbackStorage.set(key, val);
+      try {
+        localStorage.setItem(key, val);
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
+
+    function safeStorageRemove(key) {
+      memoryFallbackStorage.delete(key);
+      try {
+        localStorage.removeItem(key);
+      } catch (err) {
+        // Bỏ qua nếu trình duyệt chặn lưu trữ
+      }
+    }
+
+    function simpleHash(str) {
+      let h = 2166136261;
+      const s = String(str ?? '');
+      for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0).toString(16).padStart(8, '0');
+    }
+
+    function createDefaultCredentials() {
+      return {
+        username: INITIAL_ADMIN_USERNAME,
+        passwordHash: simpleHash(INITIAL_ADMIN_PASSWORD)
+      };
+    }
+
+    function loadAdminCredentials() {
+      try {
+        const raw = safeStorageGet(CREDENTIALS_STORAGE_KEY);
+        if (!raw) return createDefaultCredentials();
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.username === 'string' && parsed.username.trim() && typeof parsed.passwordHash === 'string' && parsed.passwordHash) {
+          return {
+            username: parsed.username.trim(),
+            passwordHash: parsed.passwordHash
+          };
+        }
+        return createDefaultCredentials();
+      } catch (err) {
+        return createDefaultCredentials();
+      }
+    }
+
+    function saveAdminCredentials() {
+      const ok = safeStorageSet(CREDENTIALS_STORAGE_KEY, JSON.stringify(state.adminCredentials));
+      if (!ok) {
+        showToast('Đã cập nhật trong phiên hiện tại (trình duyệt hạn chế lưu trữ bền vững).', 'warning');
+      }
+    }
+
+    function saveOfficerProfiles() {
+      const ok = safeStorageSet(PROFILES_STORAGE_KEY, JSON.stringify(state.officerProfiles));
+      if (!ok) {
+        showToast('Không thể lưu ảnh thẻ vào bộ nhớ trình duyệt (ảnh có thể quá lớn). Hãy thử ảnh nhẹ hơn hoặc dùng URL.', 'error');
+      }
+    }
+
+    function loadOfficerProfiles() {
+      try {
+        const raw = safeStorageGet(PROFILES_STORAGE_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+      } catch (err) {
+        return {};
+      }
+    }
+
+    function getOfficerProfile(officerName) {
+      const k = normalizeKey(officerName);
+      if (!k) return { phone: '', avatarUrl: '', avatarScale: 100, avatarPosX: 50, avatarPosY: 50 };
+      const rawProfile = state.officerProfiles[k]
+        || (Object.entries(state.officerProfiles).find(([key]) => normalizeKey(key) === k)?.[1]);
+      if (rawProfile) {
+        return {
+          phone: rawProfile.phone || '',
+          avatarUrl: rawProfile.avatarUrl || '',
+          avatarScale: Math.min(250, Math.max(80, Number(rawProfile.avatarScale ?? 100))),
+          avatarPosX: Math.min(100, Math.max(0, Number(rawProfile.avatarPosX ?? 50))),
+          avatarPosY: Math.min(100, Math.max(0, Number(rawProfile.avatarPosY ?? 50)))
+        };
+      }
+      return { phone: '', avatarUrl: '', avatarScale: 100, avatarPosX: 50, avatarPosY: 50 };
+    }
+
+    function upsertOfficerProfile(officerName, phone, avatarUrl, avatarScale = 100, avatarPosX = 50, avatarPosY = 50) {
+      const k = normalizeKey(officerName);
+      if (!k) return;
+      state.officerProfiles[k] = {
+        name: String(officerName || '').trim(),
+        phone: String(phone || '').trim(),
+        avatarUrl: String(avatarUrl || '').trim(),
+        avatarScale: Math.min(250, Math.max(80, Number(avatarScale ?? 100))),
+        avatarPosX: Math.min(100, Math.max(0, Number(avatarPosX ?? 50))),
+        avatarPosY: Math.min(100, Math.max(0, Number(avatarPosY ?? 50)))
+      };
+      saveOfficerProfiles();
+    }
+
+    function cloneDefaultHeaderConfig() {
+      return JSON.parse(JSON.stringify(DEFAULT_HEADER_CONFIG));
+    }
+
+    function loadHeaderConfig() {
+      try {
+        const raw = safeStorageGet(HEADER_STORAGE_KEY);
+        if (!raw) return cloneDefaultHeaderConfig();
+        const parsed = JSON.parse(raw);
+        return { ...cloneDefaultHeaderConfig(), ...parsed };
+      } catch (err) {
+        return cloneDefaultHeaderConfig();
+      }
+    }
+
+    function saveHeaderConfig() {
+      const ok = safeStorageSet(HEADER_STORAGE_KEY, JSON.stringify(state.headerConfig));
+      if (!ok) {
+        showToast('Không thể lưu ảnh vào bộ nhớ trình duyệt (ảnh có thể quá lớn). Vui lòng chọn ảnh nhẹ hơn hoặc dùng URL.', 'error');
+      }
+    }
+
+    /**
+     * Áp dụng ảnh nền cho toàn bộ bố cục trang (body)
+     */
+    function applyPageBackground() {
+      const cfg = state.headerConfig;
+      const body = document.body;
+      if (!body) return;
+
+      if (cfg.pageBgUrl) {
+        const overlayAlpha = Math.min(96, Math.max(20, Number(cfg.pageBgOpacity ?? 85))) / 100;
+        body.style.backgroundImage = `linear-gradient(rgba(241, 245, 249, ${overlayAlpha}), rgba(241, 245, 249, ${overlayAlpha})), url("${cfg.pageBgUrl.replace(/"/g, '\\"')}")`;
+        body.style.backgroundSize = 'cover';
+        body.style.backgroundPosition = 'center center';
+        body.style.backgroundAttachment = 'fixed';
+        body.style.backgroundRepeat = 'no-repeat';
+      } else {
+        body.style.backgroundImage = '';
+        body.style.backgroundSize = '';
+        body.style.backgroundPosition = '';
+        body.style.backgroundAttachment = '';
+        body.style.backgroundRepeat = '';
+      }
+    }
+
+    /**
+     * Nén ảnh tải lên qua Canvas để lưu gọn nhẹ
+     */
+    function compressImageFile(file, maxDim, quality, callback) {
+      const reader = new FileReader();
+      reader.onload = loadEv => {
+        const img = new Image();
+        img.onload = () => {
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const mime = file.type === 'image/png' && maxDim <= 300 ? 'image/png' : 'image/jpeg';
+          callback(canvas.toDataURL(mime, quality));
+        };
+        img.src = loadEv.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function cloneDefaultSchedule() {
+      return JSON.parse(JSON.stringify(DEFAULT_SCHEDULE_DATA));
+    }
+
+    function loadScheduleData() {
+      try {
+        const raw = safeStorageGet(STORAGE_KEY);
+        if (!raw) return cloneDefaultSchedule();
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+        return cloneDefaultSchedule();
+      } catch (err) {
+        return cloneDefaultSchedule();
+      }
+    }
+
+    function saveScheduleData() {
+      const ok = safeStorageSet(STORAGE_KEY, JSON.stringify(state.schedule));
+      if (!ok) {
+        showToast('Đã cập nhật trong phiên hiện tại.', 'warning');
+      }
+    }
+
+    function loadAdminState() {
+      try {
+        return safeStorageGet(ADMIN_AUTH_KEY) === 'true'
+          || sessionStorage.getItem(ADMIN_AUTH_KEY) === 'true';
+      } catch (err) {
+        return false;
+      }
+    }
+
+    const state = {
+      schedule: loadScheduleData(),
+      headerConfig: loadHeaderConfig(),
+      officerProfiles: loadOfficerProfiles(),
+      adminCredentials: loadAdminCredentials(),
+      isEditingHeader: false,
+      isEditingCredentials: false,
+      editingProfileOfficer: '',
+      selectedOfficer: '',
+      searchQuery: '',
+      isAdmin: loadAdminState(),
+      editingCell: null, // { rowIndex, colKey }
+      simDateId: '', // Rỗng = dùng thời gian thực Việt Nam; hoặc '2026-12-14'..'2026-12-21'
+      simSlot: 'auto' // 'auto' | 'morning' | 'afternoon' | 'night'
+    };
+
+    /**
+     * Cập nhật trạng thái đăng nhập/đăng xuất quản lý và khóa bảng khi đăng xuất
+     */
+    function setAdminState(loggedIn, markFirstLoginComplete = false) {
+      if (loggedIn) {
+        state.isAdmin = true;
+        safeStorageSet(ADMIN_AUTH_KEY, 'true');
+        try {
+          sessionStorage.setItem(ADMIN_AUTH_KEY, 'true');
+        } catch (err) {}
+        if (markFirstLoginComplete) {
+          safeStorageSet(ADMIN_FIRST_LOGIN_DONE_KEY, 'true');
+        }
+      } else {
+        state.isAdmin = false;
+        state.editingCell = null;
+        state.isEditingHeader = false;
+        state.isEditingCredentials = false;
+        state.editingProfileOfficer = '';
+        safeStorageRemove(ADMIN_AUTH_KEY);
+        safeStorageRemove(ADMIN_FIRST_LOGIN_DONE_KEY);
+        try {
+          sessionStorage.removeItem(ADMIN_AUTH_KEY);
+        } catch (err) {}
+      }
+      renderAll();
+    }
+
+    /**
+     * =========================================================================
+     * 3. HÀM TIỆN ÍCH XỬ LÝ TÊN, MÀU SẮC, MÚI GIỜ VIỆT NAM & NGHỈ TRỰC ĐÊM
+     * =========================================================================
+     */
+    function escapeHTML(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function parseNames(cellValue) {
+      if (!cellValue || typeof cellValue !== 'string') return [];
+      return cellValue
+        .split(/[,;/\n]+/)
+        .map(s => s.trim())
+        .filter(Boolean);
+    }
+
+    function normalizeKey(name) {
+      return String(name || '').trim().toLocaleLowerCase('vi');
+    }
+
+    function isSamePerson(a, b) {
+      if (!a || !b) return false;
+      return normalizeKey(a) === normalizeKey(b);
+    }
+
+    /**
+     * Lấy danh sách toàn bộ cán bộ có mặt trong lịch (loại bỏ 'CSNV')
+     */
+    function getAllOfficers() {
+      const map = new Map();
+      state.schedule.forEach(row => {
+        COLUMN_DEFINITIONS.forEach(col => {
+          parseNames(row[col.key]).forEach(name => {
+            if (normalizeKey(name) === 'csnv') return;
+            const k = normalizeKey(name);
+            if (!map.has(k)) {
+              map.set(k, name);
+            }
+          });
+        });
+      });
+      return Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'vi'));
+    }
+
+    /**
+     * Trả về thông tin thời gian hiện tại theo múi giờ Việt Nam (UTC+7)
+     */
+    function getVietnamNowInfo() {
+      const now = new Date();
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: VIETNAM_TIMEZONE,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+      }).formatToParts(now);
+
+      const map = {};
+      parts.forEach(p => {
+        if (p.type !== 'literal') map[p.type] = p.value;
+      });
+
+      const hour = Number(map.hour || 0);
+      const minute = String(map.minute || '00').padStart(2, '0');
+      const second = String(map.second || '00').padStart(2, '0');
+      const isoDate = `${map.year}-${map.month}-${map.day}`;
+
+      let slot = 'night';
+      let slotLabel = 'Ca Đêm (19h00 - 06h00)';
+      if (hour >= 6 && hour < 12) {
+        slot = 'morning';
+        slotLabel = 'Ca Sáng (06h00 - 12h00)';
+      } else if (hour >= 12 && hour < 19) {
+        slot = 'afternoon';
+        slotLabel = 'Ca Chiều (12h00 - 19h00)';
+      }
+
+      return {
+        isoDate,
+        dateFormatted: `${map.day}/${map.month}/${map.year}`,
+        timeFormatted: `${String(hour).padStart(2, '0')}:${minute}:${second}`,
+        hour,
+        slot,
+        slotLabel
+      };
+    }
+
+    /**
+     * Xác định ngày lịch trực áp dụng cho khung ca hiện tại hoặc khung ca được chọn.
+     */
+    function resolveEffectiveDateAndSlot() {
+      const vnNow = getVietnamNowInfo();
+      const activeSlot = state.simSlot === 'auto' ? vnNow.slot : state.simSlot;
+
+      let slotLabel = 'Ca Đêm (19h00 - 06h00)';
+      if (activeSlot === 'morning') slotLabel = 'Ca Sáng (06h00 - 12h00)';
+      else if (activeSlot === 'afternoon') slotLabel = 'Ca Chiều (12h00 - 19h00)';
+
+      if (state.simDateId) {
+        const idx = state.schedule.findIndex(r => r.id === state.simDateId);
+        const row = idx >= 0 ? state.schedule[idx] : null;
+        return {
+          isSimulated: true,
+          vnNow,
+          activeSlot,
+          slotLabel,
+          rowIndex: idx,
+          row,
+          targetIsoDate: state.simDateId,
+          targetLabel: row ? `${row.dowLabel} (${row.fullDate})` : state.simDateId
+        };
+      }
+
+      let effectiveIso = vnNow.isoDate;
+      if (state.simSlot === 'auto' && vnNow.hour < 6) {
+        const prevDate = new Date(`${vnNow.isoDate}T12:00:00+07:00`);
+        prevDate.setDate(prevDate.getDate() - 1);
+        effectiveIso = prevDate.toISOString().slice(0, 10);
+      }
+
+      const idx = state.schedule.findIndex(r => r.id === effectiveIso);
+      const row = idx >= 0 ? state.schedule[idx] : null;
+
+      return {
+        isSimulated: false,
+        vnNow,
+        activeSlot,
+        slotLabel,
+        rowIndex: idx,
+        row,
+        targetIsoDate: effectiveIso,
+        targetLabel: row ? `${row.dowLabel} (${row.fullDate})` : vnNow.dateFormatted
+      };
+    }
+
+    /**
+     * Tính danh sách cán bộ đang trực ca tại thời điểm/khung ca đang xét.
+     */
+    function getOnDutyShiftAssignments(row, activeSlot) {
+      if (!row || !activeSlot) return [];
+      const result = [];
+      COLUMN_DEFINITIONS.forEach(col => {
+        if (col.shiftSlot === activeSlot) {
+          const names = parseNames(row[col.key]).filter(n => normalizeKey(n) !== 'csnv');
+          names.forEach(name => {
+            result.push({
+              name,
+              position: col.shortPos,
+              shift: col.shift,
+              colKey: col.key
+            });
+          });
+        }
+      });
+      return result;
+    }
+
+    /**
+     * Tính danh sách cán bộ đang nghỉ sau trực đêm cho ngày targetIsoDate.
+     */
+    function getNightRestOfficersForIsoDate(targetIsoDate) {
+      const idx = state.schedule.findIndex(r => r.id === targetIsoDate);
+      let prevRow = null;
+      let sourceLabel = '';
+
+      if (idx > 0) {
+        prevRow = state.schedule[idx - 1];
+        sourceLabel = `bắt đầu trực đêm từ ${prevRow.dowLabel} (${prevRow.date})`;
+      } else if (targetIsoDate) {
+        const d = new Date(`${targetIsoDate}T12:00:00+07:00`);
+        d.setDate(d.getDate() - 1);
+        const prevIso = d.toISOString().slice(0, 10);
+        const found = state.schedule.find(r => r.id === prevIso);
+        if (found) {
+          prevRow = found;
+          sourceLabel = `bắt đầu trực đêm từ ${found.dowLabel} (${found.date})`;
+        } else {
+          sourceLabel = 'bắt đầu trực đêm từ ngày hôm trước';
+        }
+      }
+
+      if (!prevRow) {
+        return { officers: [], sourceLabel };
+      }
+
+      const map = new Map();
+      COLUMN_DEFINITIONS.filter(c => c.isNightShift).forEach(col => {
+        parseNames(prevRow[col.key]).forEach(name => {
+          if (normalizeKey(name) === 'csnv') return;
+          const key = normalizeKey(name);
+          if (!map.has(key)) {
+            map.set(key, {
+              name,
+              positions: [col.shortPos],
+              startDate: prevRow.date,
+              startDow: prevRow.dowLabel
+            });
+          } else {
+            map.get(key).positions.push(col.shortPos);
+          }
+        });
+      });
+
+      return {
+        officers: Array.from(map.values()),
+        sourceLabel,
+        prevRow
+      };
+    }
+
+    /**
+     * Trả về class màu sắc đồng bộ cho từng thẻ tên cán bộ theo từng cột vị trí
+     */
+    function getOfficerChipClasses(colKey, isMatched) {
+      const matchClass = isMatched
+        ? 'ring-2 ring-amber-500 bg-amber-300 text-slate-950 font-extrabold badge-active-match shadow-xs'
+        : '';
+
+      switch (colKey) {
+        case 'b3':
+        case 'b6_6_12':
+        case 'b6_12_19':
+        case 'b6_19_6':
+          return isMatched
+            ? matchClass
+            : 'bg-sky-100 text-sky-950 border border-sky-300 font-bold';
+        case 'sanh':
+        case 'sanDoTB':
+          return isMatched
+            ? matchClass
+            : 'bg-teal-100 text-teal-950 border border-teal-300 font-bold';
+        case 'camSang':
+        case 'camChieu':
+        case 'camDem':
+          return isMatched
+            ? matchClass
+            : 'bg-indigo-100 text-indigo-950 border border-indigo-300 font-bold';
+        case 'kipTruong':
+          return isMatched
+            ? matchClass
+            : 'bg-amber-100 text-amber-950 border border-amber-300 font-extrabold';
+        case 'hanhChinh':
+          return isMatched
+            ? matchClass
+            : 'bg-emerald-100 text-emerald-950 border border-emerald-300 font-bold';
+        case 'ghiChu':
+          return isMatched
+            ? matchClass
+            : 'bg-rose-100 text-rose-950 border border-rose-300 font-extrabold';
+        default:
+          return isMatched
+            ? matchClass
+            : 'bg-slate-100 text-slate-800 border border-slate-300 font-semibold';
+      }
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+
+      const palette = {
+        success: 'bg-emerald-900 text-white border-emerald-700',
+        error: 'bg-rose-900 text-white border-rose-700',
+        warning: 'bg-amber-900 text-white border-amber-700',
+        info: 'bg-slate-900 text-white border-slate-700'
+      };
+
+      const toast = document.createElement('div');
+      toast.className = `px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-semibold flex items-center justify-between gap-3 pointer-events-auto transition-all ${palette[type] || palette.info}`;
+      toast.innerHTML = `
+        <span>${escapeHTML(message)}</span>
+        <button type="button" class="text-white/75 hover:text-white text-xs font-bold" aria-label="Đóng thông báo">✕</button>
+      `;
+
+      toast.querySelector('button').addEventListener('click', () => toast.remove());
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        if (toast.parentElement) toast.remove();
+      }, 3400);
+    }
+
+    /**
+     * =========================================================================
+     * 4. CÁC HÀM RENDER GIAO DIỆN
+     * =========================================================================
+     */
+    function renderHeader() {
+      const headerEl = document.getElementById('app-header');
+      if (!headerEl) return;
+
+      const cfg = state.headerConfig;
+      const logoScale = Math.min(160, Math.max(60, Number(cfg.logoScale ?? 90))) / 100;
+      const logoBoxPx = Math.round(68 * logoScale);
+      const headerBgZoom = Math.min(220, Math.max(50, Number(cfg.headerBgZoom ?? 85)));
+      const bgSizeCss = `${headerBgZoom}%`;
+
+      const defaultShieldSvg = `
+        <div
+          id="header-logo-preview"
+          style="width: ${logoBoxPx}px; height: ${logoBoxPx}px;"
+          class="rounded-2xl bg-gradient-to-br from-amber-400 via-yellow-500 to-amber-600 p-0.5 shadow-lg shrink-0 transition-all duration-150"
+        >
+          <div class="w-full h-full rounded-[14px] bg-gradient-to-b from-red-800 to-red-950 flex flex-col items-center justify-center text-amber-300 border border-amber-300/40 relative overflow-hidden">
+            <svg viewBox="0 0 64 64" class="w-[62%] h-[62%] drop-shadow" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M32 6L52 14V30C52 43.5 43.4 54.8 32 58C20.6 54.8 12 43.5 12 30V14L32 6Z" fill="#991B1B" stroke="#FCD34D" stroke-width="2.5"/>
+              <polygon points="32,16 35.2,25.5 45.2,25.5 37.1,31.4 40.2,41 32,35.1 23.8,41 26.9,31.4 18.8,25.5 28.8,25.5" fill="#FDE047"/>
+              <path d="M20 45C24 47.5 28 49 32 49C36 49 40 47.5 44 45" stroke="#FCD34D" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <span class="text-[8px] font-black tracking-widest uppercase text-amber-200 mt-0.5 leading-none">ANHK • ANKS</span>
+          </div>
+        </div>
+      `;
+
+      const logoBlockHtml = cfg.logoUrl
+        ? `
+          <div
+            id="header-logo-preview"
+            style="width: ${logoBoxPx}px; height: ${logoBoxPx}px;"
+            class="rounded-2xl bg-white/95 p-1.5 shadow-lg border border-white/40 flex items-center justify-center shrink-0 overflow-hidden transition-all duration-150"
+          >
+            <img
+              src="${escapeHTML(cfg.logoUrl)}"
+              alt="Logo đơn vị"
+              class="w-full h-full object-contain rounded-xl"
+              onerror="this.parentElement.innerHTML='<span class=\\'text-xs font-bold text-slate-500 text-center\\'>Lỗi ảnh</span>'"
+            />
+          </div>
+        `
+        : defaultShieldSvg;
+
+      headerEl.innerHTML = `
+        <div
+          id="header-banner-box"
+          class="relative bg-gradient-to-br from-slate-950 via-[#0f294a] to-indigo-950 text-white overflow-hidden"
+          style="${
+            cfg.headerBgUrl
+              ? `background-image: linear-gradient(120deg, rgba(2, 6, 23, 0.84), rgba(15, 41, 74, 0.76), rgba(30, 27, 75, 0.84)), url('${escapeHTML(cfg.headerBgUrl)}'); background-size: ${bgSizeCss}; background-position: center center; background-repeat: no-repeat;`
+              : ''
+          }"
+        >
+          <div
+            class="pointer-events-none absolute inset-0 opacity-20"
+            style="background-image: linear-gradient(to right, rgba(148, 163, 184, 0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(148, 163, 184, 0.16) 1px, transparent 1px); background-size: 28px 28px;"
+          ></div>
+          <div class="pointer-events-none absolute -right-14 -top-14 w-64 h-64 rounded-full bg-sky-400/20 blur-3xl"></div>
+          <div class="pointer-events-none absolute left-1/3 -bottom-20 w-72 h-72 rounded-full bg-amber-300/15 blur-3xl"></div>
+          <div class="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-transparent via-sky-400/60 to-transparent"></div>
+
+          <div class="relative px-3.5 py-3.5 sm:px-5 sm:py-4 flex flex-col lg:flex-row items-start justify-between gap-3">
+            <div class="flex items-start justify-start shrink-0 pt-0.5 pl-0.5">
+              ${logoBlockHtml}
+            </div>
+
+            <div class="flex-1 flex flex-col items-center justify-center text-center space-y-1.5">
+              <div class="text-xs sm:text-sm lg:text-[15px] font-extrabold uppercase tracking-[0.18em] text-amber-300/95 drop-shadow-2xs">
+                ${escapeHTML(cfg.unitName)}
+              </div>
+
+              <div class="inline-flex items-center justify-center px-4 py-1 rounded-full bg-white/10 border border-sky-300/50 shadow-sm backdrop-blur-md text-xs sm:text-sm font-black uppercase tracking-[0.16em] text-white">
+                ${escapeHTML(cfg.teamName)}
+              </div>
+
+              <h1 class="text-lg sm:text-xl lg:text-2xl font-black tracking-tight uppercase bg-gradient-to-r from-white via-sky-100 to-amber-200 bg-clip-text text-transparent drop-shadow-xs text-center max-w-4xl">
+                ${escapeHTML(cfg.mainTitle)}
+              </h1>
+
+              <div class="flex flex-col items-center justify-center gap-1 text-xs font-bold pt-0.5">
+                <span class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r from-rose-600 to-red-600 text-white border border-rose-300/40 shadow-xs">
+                  <span>📅</span>
+                  <span>${escapeHTML(cfg.weekText)}</span>
+                </span>
+                <span class="text-sky-100/95 font-semibold tracking-wide">
+                  ${escapeHTML(cfg.dateRangeText)}
+                </span>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center lg:justify-end gap-2 shrink-0 lg:min-w-[140px]">
+              ${
+                state.isAdmin
+                  ? `
+                    <button
+                      id="toggle-edit-header-btn"
+                      type="button"
+                      class="px-3 py-1.5 rounded-xl ${
+                        state.isEditingHeader
+                          ? 'bg-amber-400 text-slate-950 font-black'
+                          : 'bg-white/15 hover:bg-white/25 text-white border border-white/25 font-bold'
+                      } text-xs flex items-center gap-1.5 transition"
+                    >
+                      <span>🖼️</span>
+                      <span>${state.isEditingHeader ? 'Đóng sửa Tiêu đề' : 'Sửa Tiêu đề & Nền'}</span>
+                    </button>
+                    <button
+                      id="toggle-edit-credentials-btn"
+                      type="button"
+                      class="px-3 py-1.5 rounded-xl ${
+                        state.isEditingCredentials
+                          ? 'bg-amber-400 text-slate-950 font-black'
+                          : 'bg-white/15 hover:bg-white/25 text-white border border-white/25 font-bold'
+                      } text-xs flex items-center gap-1.5 transition"
+                    >
+                      <span>🔑</span>
+                      <span>${state.isEditingCredentials ? 'Đóng đổi Tài khoản' : 'Đổi Tài khoản & MK'}</span>
+                    </button>
+                    <button
+                      id="reset-default-btn"
+                      type="button"
+                      class="px-3 py-1.5 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white border border-rose-400/40 text-xs font-bold transition"
+                    >
+                      ↺ Khôi phục gốc
+                    </button>
+                    <button
+                      id="logout-admin-btn"
+                      type="button"
+                      class="px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-950 text-amber-300 border border-amber-300/40 text-xs font-extrabold transition"
+                    >
+                      🔒 Đăng xuất
+                    </button>
+                  `
+                  : `
+                    <button
+                      id="open-login-modal-btn"
+                      type="button"
+                      class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-extrabold shadow-xs transition"
+                    >
+                      🔐 Đăng nhập Quản lý
+                    </button>
+                  `
+              }
+            </div>
+          </div>
+        </div>
+
+        ${
+          state.isAdmin && state.isEditingCredentials
+            ? `
+              <form id="credentials-editor-form" class="p-4 sm:p-6 bg-sky-50/95 border-t border-sky-200 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-sky-200/80">
+                  <div class="flex items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded-full bg-sky-900 text-white text-xs font-black">ĐỔI TÀI KHOẢN &amp; MẬT KHẨU QUẢN LÝ</span>
+                    <span class="text-xs font-semibold text-slate-600">Tài khoản hiện tại: <strong class="text-slate-900">${escapeHTML(state.adminCredentials.username)}</strong></span>
+                  </div>
+                  <button
+                    id="reset-credentials-default-btn"
+                    type="button"
+                    class="text-xs font-bold text-rose-700 hover:text-rose-900 underline underline-offset-2"
+                  >
+                    Khôi phục tài khoản &amp; mật khẩu mặc định
+                  </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                  <div>
+                    <label for="cred-new-username" class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1">
+                      Tên tài khoản đăng nhập mới
+                    </label>
+                    <input
+                      id="cred-new-username"
+                      type="text"
+                      value="${escapeHTML(state.adminCredentials.username)}"
+                      placeholder="Nhập tên tài khoản mới..."
+                      class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    />
+                  </div>
+
+                  <div>
+                    <label for="cred-new-password" class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1">
+                      Mật khẩu mới (tối thiểu 6 ký tự)
+                    </label>
+                    <input
+                      id="cred-new-password"
+                      type="password"
+                      placeholder="Nhập mật khẩu mới..."
+                      autocomplete="new-password"
+                      class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    />
+                  </div>
+
+                  <div>
+                    <label for="cred-confirm-password" class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1">
+                      Xác nhận mật khẩu mới
+                    </label>
+                    <input
+                      id="cred-confirm-password"
+                      type="password"
+                      placeholder="Nhập lại mật khẩu mới..."
+                      autocomplete="new-password"
+                      class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    />
+                  </div>
+                </div>
+
+                <div id="credentials-error-msg" class="hidden px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700"></div>
+
+                <div class="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    id="cancel-credentials-edit-btn"
+                    type="button"
+                    class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs sm:text-sm font-bold transition"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    class="px-5 py-2 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-xs sm:text-sm font-extrabold shadow-2xs transition"
+                  >
+                    💾 Lưu Tài khoản &amp; Mật khẩu
+                  </button>
+                </div>
+              </form>
+            `
+            : ''
+        }
+
+        ${
+          state.isAdmin && state.isEditingHeader
+            ? `
+              <form id="header-editor-form" class="p-4 sm:p-6 bg-amber-50/90 border-t border-amber-200 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-amber-200/80">
+                  <div class="flex items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-xs font-black">TÙY CHỈNH TIÊU ĐỀ, LOGO &amp; HÌNH NỀN</span>
+                    <span class="text-xs font-semibold text-slate-600">Nội dung tiêu đề tự động căn đều vào giữa</span>
+                  </div>
+                  <button
+                    id="reset-header-default-btn"
+                    type="button"
+                    class="text-xs font-bold text-rose-700 hover:text-rose-900 underline underline-offset-2"
+                  >
+                    Đặt lại tất cả về mặc định
+                  </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  <div>
+                    <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1">
+                      Tên Phòng / Cơ quan cấp trên
+                    </label>
+                    <input
+                      id="hdr-unit-input"
+                      type="text"
+                      value="${escapeHTML(cfg.unitName)}"
+                      class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-900 text-center focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    />
+                  </div>
+
+                  <div>
+                    <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1">
+                      Tên Đội / Tổ trực thuộc
+                    </label>
+                    <input
+                      id="hdr-team-input"
+                      type="text"
+                      value="${escapeHTML(cfg.teamName)}"
+                      class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-900 text-center focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    />
+                  </div>
+
+                  <div>
+                    <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1">
+                      Tên hệ thống hiển thị
+                    </label>
+                    <input
+                      id="hdr-title-input"
+                      type="text"
+                      value="${escapeHTML(cfg.mainTitle)}"
+                      class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-900 text-center focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    />
+                  </div>
+
+                  <div>
+                    <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1">
+                      Tuần / Năm áp dụng
+                    </label>
+                    <input
+                      id="hdr-week-input"
+                      type="text"
+                      value="${escapeHTML(cfg.weekText)}"
+                      class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-900 text-center focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    />
+                  </div>
+
+                  <div>
+                    <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1">
+                      Khoảng thời gian chi tiết
+                    </label>
+                    <input
+                      id="hdr-daterange-input"
+                      type="text"
+                      value="${escapeHTML(cfg.dateRangeText)}"
+                      class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-900 text-center focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    />
+                  </div>
+
+                  <div class="space-y-1.5">
+                    <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
+                      Ảnh Logo đơn vị &amp; Thu phóng
+                    </label>
+                    <div class="flex items-center gap-2">
+                      <label class="px-3 py-2 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-xs font-bold cursor-pointer shrink-0 transition">
+                        📁 Logo
+                        <input id="hdr-logo-file" type="file" accept="image/*" class="hidden" />
+                      </label>
+                      <input
+                        id="hdr-logo-url"
+                        type="text"
+                        value="${escapeHTML(cfg.logoUrl.startsWith('data:') ? '' : cfg.logoUrl)}"
+                        placeholder="${cfg.logoUrl.startsWith('data:') ? 'Đã tải ảnh logo từ máy' : 'URL ảnh logo...'}"
+                        class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      />
+                      ${
+                        cfg.logoUrl
+                          ? `<button id="hdr-remove-logo-btn" type="button" class="px-2.5 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-bold shrink-0" title="Xóa ảnh logo">Xóa</button>`
+                          : ''
+                      }
+                    </div>
+                    <div class="flex items-center justify-between gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-300">
+                      <span class="text-[11px] font-bold text-slate-600">Thu phóng Logo:</span>
+                      <div class="flex items-center gap-1.5">
+                        <button id="hdr-logo-zoom-out" type="button" class="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 font-black text-slate-800 text-xs">−</button>
+                        <input
+                          id="hdr-logo-scale"
+                          type="range"
+                          min="60"
+                          max="160"
+                          value="${Number(cfg.logoScale ?? 100)}"
+                          class="w-24 accent-blue-700 cursor-pointer"
+                        />
+                        <button id="hdr-logo-zoom-in" type="button" class="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 font-black text-slate-800 text-xs">+</button>
+                        <span id="hdr-logo-scale-val" class="text-[11px] font-mono font-bold text-slate-800 w-9 text-right">${Number(cfg.logoScale ?? 100)}%</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="space-y-1.5">
+                    <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
+                      Ảnh nền khung Tiêu đề &amp; Thu phóng
+                    </label>
+                    <div class="flex items-center gap-2">
+                      <label class="px-3 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-white text-xs font-bold cursor-pointer shrink-0 transition">
+                        🏞️ Nền tiêu đề
+                        <input id="hdr-banner-bg-file" type="file" accept="image/*" class="hidden" />
+                      </label>
+                      <input
+                        id="hdr-banner-bg-url"
+                        type="text"
+                        value="${escapeHTML((cfg.headerBgUrl || '').startsWith('data:') ? '' : (cfg.headerBgUrl || ''))}"
+                        placeholder="${(cfg.headerBgUrl || '').startsWith('data:') ? 'Đã tải ảnh nền tiêu đề' : 'URL ảnh nền tiêu đề...'}"
+                        class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      />
+                      ${
+                        cfg.headerBgUrl
+                          ? `<button id="hdr-remove-banner-bg-btn" type="button" class="px-2.5 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-bold shrink-0" title="Xóa ảnh nền tiêu đề">Xóa</button>`
+                          : ''
+                      }
+                    </div>
+                    <div class="flex items-center justify-between gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-300">
+                      <span class="text-[11px] font-bold text-slate-600">Thu phóng nền:</span>
+                      <div class="flex items-center gap-1.5">
+                        <button id="hdr-banner-zoom-out" type="button" class="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 font-black text-slate-800 text-xs">−</button>
+                        <input
+                          id="hdr-banner-zoom"
+                          type="range"
+                          min="50"
+                          max="220"
+                          value="${Number(cfg.headerBgZoom ?? 85)}"
+                          class="w-24 accent-indigo-700 cursor-pointer"
+                        />
+                        <button id="hdr-banner-zoom-in" type="button" class="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 font-black text-slate-800 text-xs">+</button>
+                        <span id="hdr-banner-zoom-val" class="text-[11px] font-mono font-bold text-slate-800 w-9 text-right">${Number(cfg.headerBgZoom ?? 85)}%</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="md:col-span-2">
+                    <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1">
+                      Ảnh nền toàn bộ bố cục trang web (Wallpaper)
+                    </label>
+                    <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+                      <div class="flex items-center gap-2 flex-1">
+                        <label class="px-3 py-2 rounded-xl bg-teal-900 hover:bg-teal-800 text-white text-xs font-bold cursor-pointer shrink-0 transition">
+                          🖼️ Nền toàn trang
+                          <input id="hdr-page-bg-file" type="file" accept="image/*" class="hidden" />
+                        </label>
+                        <input
+                          id="hdr-page-bg-url"
+                          type="text"
+                          value="${escapeHTML((cfg.pageBgUrl || '').startsWith('data:') ? '' : (cfg.pageBgUrl || ''))}"
+                          placeholder="${(cfg.pageBgUrl || '').startsWith('data:') ? 'Đã tải ảnh nền toàn trang từ máy' : 'Dán URL ảnh nền toàn bộ trang...'}"
+                          class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        />
+                        ${
+                          cfg.pageBgUrl
+                            ? `<button id="hdr-remove-page-bg-btn" type="button" class="px-2.5 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-bold shrink-0" title="Xóa ảnh nền toàn trang">Xóa</button>`
+                            : ''
+                        }
+                      </div>
+
+                      <div class="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-300 shrink-0">
+                        <span class="text-[11px] font-bold text-slate-600">Độ dịu nền:</span>
+                        <input
+                          id="hdr-page-bg-opacity"
+                          type="range"
+                          min="30"
+                          max="95"
+                          value="${Number(cfg.pageBgOpacity ?? 85)}"
+                          class="w-20 accent-blue-700 cursor-pointer"
+                        />
+                        <span id="hdr-page-bg-opacity-val" class="text-[11px] font-mono font-bold text-slate-800 w-8">${Number(cfg.pageBgOpacity ?? 85)}%</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    id="cancel-header-edit-btn"
+                    type="button"
+                    class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs sm:text-sm font-bold transition"
+                  >
+                    Đóng
+                  </button>
+                  <button
+                    type="submit"
+                    class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-extrabold shadow-xs transition"
+                  >
+                    💾 Lưu Tiêu đề &amp; Hình nền
+                  </button>
+                </div>
+              </form>
+            `
+            : ''
+        }
+      `;
+
+      const openLoginBtn = document.getElementById('open-login-modal-btn');
+      if (openLoginBtn) {
+        openLoginBtn.addEventListener('click', openLoginModal);
+      }
+
+      const logoutBtn = document.getElementById('logout-admin-btn');
+      if (logoutBtn) {
+        logoutBtn.addEventListener('click', () => {
+          setAdminState(false);
+          showToast('Đã đăng xuất và khóa bảng ma trận về chế độ xem tra cứu.', 'info');
+        });
+      }
+
+      const toggleEditHeaderBtn = document.getElementById('toggle-edit-header-btn');
+      if (toggleEditHeaderBtn) {
+        toggleEditHeaderBtn.addEventListener('click', () => {
+          state.isEditingHeader = !state.isEditingHeader;
+          if (state.isEditingHeader) state.isEditingCredentials = false;
+          renderHeader();
+        });
+      }
+
+      const toggleEditCredentialsBtn = document.getElementById('toggle-edit-credentials-btn');
+      if (toggleEditCredentialsBtn) {
+        toggleEditCredentialsBtn.addEventListener('click', () => {
+          state.isEditingCredentials = !state.isEditingCredentials;
+          if (state.isEditingCredentials) state.isEditingHeader = false;
+          renderHeader();
+        });
+      }
+
+      const credentialsForm = document.getElementById('credentials-editor-form');
+      if (credentialsForm) {
+        const credErrBox = document.getElementById('credentials-error-msg');
+        const showCredError = msg => {
+          if (!credErrBox) return;
+          credErrBox.textContent = msg;
+          credErrBox.classList.remove('hidden');
+        };
+
+        const cancelCredBtn = document.getElementById('cancel-credentials-edit-btn');
+        if (cancelCredBtn) {
+          cancelCredBtn.addEventListener('click', () => {
+            state.isEditingCredentials = false;
+            renderHeader();
+          });
+        }
+
+        const resetCredBtn = document.getElementById('reset-credentials-default-btn');
+        if (resetCredBtn) {
+          resetCredBtn.addEventListener('click', () => {
+            state.adminCredentials = createDefaultCredentials();
+            saveAdminCredentials();
+            state.isEditingCredentials = false;
+            showToast('Đã khôi phục tài khoản quản lý mặc định.', 'success');
+            renderHeader();
+          });
+        }
+
+        credentialsForm.addEventListener('submit', ev => {
+          ev.preventDefault();
+          const newUser = (document.getElementById('cred-new-username')?.value || '').trim();
+          const newPass = (document.getElementById('cred-new-password')?.value || '').trim();
+          const confirmPass = (document.getElementById('cred-confirm-password')?.value || '').trim();
+
+          if (!newUser) {
+            showCredError('Vui lòng nhập tên tài khoản đăng nhập mới.');
+            return;
+          }
+
+          if (!newPass && !confirmPass) {
+            state.adminCredentials.username = newUser;
+            saveAdminCredentials();
+            state.isEditingCredentials = false;
+            showToast('Đã cập nhật tên tài khoản quản lý thành công!', 'success');
+            renderHeader();
+            return;
+          }
+
+          if (newPass.length < 6) {
+            showCredError('Mật khẩu mới cần có ít nhất 6 ký tự.');
+            return;
+          }
+
+          if (newPass !== confirmPass) {
+            showCredError('Mật khẩu xác nhận không khớp với mật khẩu mới.');
+            return;
+          }
+
+          state.adminCredentials = {
+            username: newUser,
+            passwordHash: simpleHash(newPass)
+          };
+          saveAdminCredentials();
+          state.isEditingCredentials = false;
+          showToast('Đã đổi tên tài khoản và mật khẩu quản lý thành công!', 'success');
+          renderHeader();
+        });
+      }
+
+      const resetDefaultBtn = document.getElementById('reset-default-btn');
+      if (resetDefaultBtn) {
+        resetDefaultBtn.addEventListener('click', () => {
+          state.schedule = cloneDefaultSchedule();
+          state.editingCell = null;
+          saveScheduleData();
+          showToast('Đã khôi phục toàn bộ dữ liệu lịch trực gốc Tuần 51/2026.', 'success');
+          renderAll();
+        });
+      }
+
+      const headerForm = document.getElementById('header-editor-form');
+      if (headerForm) {
+        const fileInput = document.getElementById('hdr-logo-file');
+        if (fileInput) {
+          fileInput.addEventListener('change', ev => {
+            const file = ev.target.files && ev.target.files[0];
+            if (!file) return;
+            if (!file.type.startsWith('image/')) {
+              showToast('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, SVG...).', 'error');
+              return;
+            }
+            compressImageFile(file, 240, 0.9, dataUrl => {
+              state.headerConfig.logoUrl = dataUrl;
+              saveHeaderConfig();
+              showToast('Đã tải ảnh logo lên thành công!', 'success');
+              renderHeader();
+            });
+          });
+        }
+
+        const bannerBgFileInput = document.getElementById('hdr-banner-bg-file');
+        if (bannerBgFileInput) {
+          bannerBgFileInput.addEventListener('change', ev => {
+            const file = ev.target.files && ev.target.files[0];
+            if (!file) return;
+            if (!file.type.startsWith('image/')) {
+              showToast('Vui lòng chọn tệp hình ảnh hợp lệ.', 'error');
+              return;
+            }
+            compressImageFile(file, 1400, 0.78, dataUrl => {
+              state.headerConfig.headerBgUrl = dataUrl;
+              saveHeaderConfig();
+              showToast('Đã cập nhật ảnh nền tiêu đề!', 'success');
+              renderHeader();
+            });
+          });
+        }
+
+        const pageBgFileInput = document.getElementById('hdr-page-bg-file');
+        if (pageBgFileInput) {
+          pageBgFileInput.addEventListener('change', ev => {
+            const file = ev.target.files && ev.target.files[0];
+            if (!file) return;
+            if (!file.type.startsWith('image/')) {
+              showToast('Vui lòng chọn tệp hình ảnh hợp lệ.', 'error');
+              return;
+            }
+            compressImageFile(file, 1600, 0.75, dataUrl => {
+              state.headerConfig.pageBgUrl = dataUrl;
+              saveHeaderConfig();
+              applyPageBackground();
+              showToast('Đã cập nhật ảnh nền toàn bộ bố cục!', 'success');
+              renderHeader();
+            });
+          });
+        }
+
+        const opacitySlider = document.getElementById('hdr-page-bg-opacity');
+        const opacityValLabel = document.getElementById('hdr-page-bg-opacity-val');
+        if (opacitySlider) {
+          opacitySlider.addEventListener('input', ev => {
+            const val = Number(ev.target.value);
+            state.headerConfig.pageBgOpacity = val;
+            if (opacityValLabel) opacityValLabel.textContent = `${val}%`;
+            applyPageBackground();
+          });
+        }
+
+        const logoScaleSlider = document.getElementById('hdr-logo-scale');
+        const logoScaleVal = document.getElementById('hdr-logo-scale-val');
+        const applyLogoScalePreview = val => {
+          const clamped = Math.min(160, Math.max(60, Number(val)));
+          state.headerConfig.logoScale = clamped;
+          if (logoScaleSlider) logoScaleSlider.value = clamped;
+          if (logoScaleVal) logoScaleVal.textContent = `${clamped}%`;
+          const previewEl = document.getElementById('header-logo-preview');
+          if (previewEl) {
+            const px = Math.round(68 * (clamped / 100));
+            previewEl.style.width = `${px}px`;
+            previewEl.style.height = `${px}px`;
+          }
+        };
+        if (logoScaleSlider) {
+          logoScaleSlider.addEventListener('input', ev => applyLogoScalePreview(ev.target.value));
+        }
+        const logoZoomOutBtn = document.getElementById('hdr-logo-zoom-out');
+        if (logoZoomOutBtn) {
+          logoZoomOutBtn.addEventListener('click', () => applyLogoScalePreview((state.headerConfig.logoScale ?? 90) - 10));
+        }
+        const logoZoomInBtn = document.getElementById('hdr-logo-zoom-in');
+        if (logoZoomInBtn) {
+          logoZoomInBtn.addEventListener('click', () => applyLogoScalePreview((state.headerConfig.logoScale ?? 90) + 10));
+        }
+
+        const bannerZoomSlider = document.getElementById('hdr-banner-zoom');
+        const bannerZoomVal = document.getElementById('hdr-banner-zoom-val');
+        const applyBannerZoomPreview = val => {
+          const clamped = Math.min(220, Math.max(50, Number(val)));
+          state.headerConfig.headerBgZoom = clamped;
+          if (bannerZoomSlider) bannerZoomSlider.value = clamped;
+          if (bannerZoomVal) bannerZoomVal.textContent = `${clamped}%`;
+          const bannerBox = document.getElementById('header-banner-box');
+          if (bannerBox && state.headerConfig.headerBgUrl) {
+            bannerBox.style.backgroundSize = `${clamped}%`;
+          }
+        };
+        if (bannerZoomSlider) {
+          bannerZoomSlider.addEventListener('input', ev => applyBannerZoomPreview(ev.target.value));
+        }
+        const bannerZoomOutBtn = document.getElementById('hdr-banner-zoom-out');
+        if (bannerZoomOutBtn) {
+          bannerZoomOutBtn.addEventListener('click', () => applyBannerZoomPreview((state.headerConfig.headerBgZoom ?? 85) - 10));
+        }
+        const bannerZoomInBtn = document.getElementById('hdr-banner-zoom-in');
+        if (bannerZoomInBtn) {
+          bannerZoomInBtn.addEventListener('click', () => applyBannerZoomPreview((state.headerConfig.headerBgZoom ?? 85) + 10));
+        }
+
+        const removeLogoBtn = document.getElementById('hdr-remove-logo-btn');
+        if (removeLogoBtn) {
+          removeLogoBtn.addEventListener('click', () => {
+            state.headerConfig.logoUrl = '';
+            saveHeaderConfig();
+            showToast('Đã xóa ảnh logo tùy chỉnh, quay về huy hiệu mặc định.', 'info');
+            renderHeader();
+          });
+        }
+
+        const removeBannerBgBtn = document.getElementById('hdr-remove-banner-bg-btn');
+        if (removeBannerBgBtn) {
+          removeBannerBgBtn.addEventListener('click', () => {
+            state.headerConfig.headerBgUrl = '';
+            saveHeaderConfig();
+            showToast('Đã xóa ảnh nền tiêu đề.', 'info');
+            renderHeader();
+          });
+        }
+
+        const removePageBgBtn = document.getElementById('hdr-remove-page-bg-btn');
+        if (removePageBgBtn) {
+          removePageBgBtn.addEventListener('click', () => {
+            state.headerConfig.pageBgUrl = '';
+            saveHeaderConfig();
+            applyPageBackground();
+            showToast('Đã xóa ảnh nền toàn bộ bố cục.', 'info');
+            renderHeader();
+          });
+        }
+
+        const resetHeaderBtn = document.getElementById('reset-header-default-btn');
+        if (resetHeaderBtn) {
+          resetHeaderBtn.addEventListener('click', () => {
+            state.headerConfig = cloneDefaultHeaderConfig();
+            saveHeaderConfig();
+            applyPageBackground();
+            showToast('Đã khôi phục tiêu đề, logo và hình nền mặc định.', 'success');
+            renderHeader();
+          });
+        }
+
+        const cancelHeaderBtn = document.getElementById('cancel-header-edit-btn');
+        if (cancelHeaderBtn) {
+          cancelHeaderBtn.addEventListener('click', () => {
+            state.isEditingHeader = false;
+            renderHeader();
+          });
+        }
+
+        headerForm.addEventListener('submit', ev => {
+          ev.preventDefault();
+          const unitVal = document.getElementById('hdr-unit-input')?.value.trim();
+          const teamVal = document.getElementById('hdr-team-input')?.value.trim();
+          const titleVal = document.getElementById('hdr-title-input')?.value.trim();
+          const weekVal = document.getElementById('hdr-week-input')?.value.trim();
+          const rangeVal = document.getElementById('hdr-daterange-input')?.value.trim();
+          const urlVal = document.getElementById('hdr-logo-url')?.value.trim();
+          const bannerBgUrlVal = document.getElementById('hdr-banner-bg-url')?.value.trim();
+          const pageBgUrlVal = document.getElementById('hdr-page-bg-url')?.value.trim();
+
+          if (unitVal) state.headerConfig.unitName = unitVal;
+          if (teamVal) state.headerConfig.teamName = teamVal;
+          if (titleVal) state.headerConfig.mainTitle = titleVal;
+          if (weekVal) state.headerConfig.weekText = weekVal;
+          if (rangeVal) state.headerConfig.dateRangeText = rangeVal;
+          if (urlVal) state.headerConfig.logoUrl = urlVal;
+          if (bannerBgUrlVal) state.headerConfig.headerBgUrl = bannerBgUrlVal;
+          if (pageBgUrlVal) state.headerConfig.pageBgUrl = pageBgUrlVal;
+
+          state.isEditingHeader = false;
+          saveHeaderConfig();
+          applyPageBackground();
+          showToast('Đã lưu cập nhật Tiêu đề, Logo & Hình nền!', 'success');
+          renderHeader();
+        });
+      }
+    }
+
+    function renderLiveStatusBar() {
+      const container = document.getElementById('live-status-bar');
+      if (!container) return;
+
+      const allOfficers = getAllOfficers();
+      const ctx = resolveEffectiveDateAndSlot();
+      const onDutyList = ctx.row ? getOnDutyShiftAssignments(ctx.row, ctx.activeSlot) : [];
+      const nightRestInfo = getNightRestOfficersForIsoDate(ctx.targetIsoDate);
+
+      const uniqueOnDutyNames = [];
+      const seenOnDuty = new Set();
+      onDutyList.forEach(item => {
+        const k = normalizeKey(item.name);
+        if (!seenOnDuty.has(k)) {
+          seenOnDuty.add(k);
+          uniqueOnDutyNames.push(item);
+        }
+      });
+
+      const studyWorkLeaveNames = ctx.row
+        ? parseNames(ctx.row.ghiChu).filter(n => normalizeKey(n) !== 'csnv')
+        : [];
+      const studyWorkLeaveKeys = new Set(studyWorkLeaveNames.map(normalizeKey));
+      const nightRestKeys = new Set(nightRestInfo.officers.map(o => normalizeKey(o.name)));
+
+      const workingOfficers = allOfficers.filter(name => {
+        const k = normalizeKey(name);
+        return !seenOnDuty.has(k) && !nightRestKeys.has(k) && !studyWorkLeaveKeys.has(k);
+      });
+
+      const dateOptionsHtml = state.schedule
+        .filter(r => !r.adminOnly || state.isAdmin)
+        .map(r => `<option value="${escapeHTML(r.id)}" ${state.simDateId === r.id ? 'selected' : ''}>${escapeHTML(r.dowLabel)} (${escapeHTML(r.date)})</option>`)
+        .join('');
+
+      container.innerHTML = `
+        <div class="bg-white/95 backdrop-blur-xs rounded-3xl shadow-sm ring-1 ring-slate-200/80 p-4 sm:p-5 space-y-4">
+          <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 pb-3.5 border-b border-slate-200/70">
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="px-3.5 py-2 rounded-2xl bg-gradient-to-r from-[#162844] to-[#1e3a5f] text-white flex items-center gap-2.5 shadow-xs ring-1 ring-white/10">
+                <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400 ring-4 ring-emerald-400/20 animate-pulse"></span>
+                <div class="text-xs">
+                  <span class="text-sky-100/90 font-medium">Giờ Việt Nam (UTC+7):</span>
+                  <span id="vn-live-clock" class="font-mono font-extrabold text-amber-200 ml-1">${escapeHTML(ctx.vnNow.dateFormatted)} • ${escapeHTML(ctx.vnNow.timeFormatted)}</span>
+                </div>
+              </div>
+
+              <div class="px-3.5 py-1.5 rounded-2xl bg-gradient-to-r from-sky-50 to-indigo-50/70 border border-sky-200/80 text-xs font-bold text-slate-900">
+                Đang xét: <span class="text-sky-800">${escapeHTML(ctx.targetLabel)}</span> • <span class="text-indigo-800">${escapeHTML(ctx.slotLabel)}</span>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <label for="sim-date-select" class="font-bold text-slate-600">Ngày áp dụng:</label>
+              <select
+                id="sim-date-select"
+                class="px-3 py-1.5 rounded-xl border border-slate-300/90 bg-slate-50/80 font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-600"
+              >
+                <option value="" ${state.simDateId === '' ? 'selected' : ''}>Theo ngày hiện tại (VN)</option>
+                ${dateOptionsHtml}
+              </select>
+
+              <label for="sim-slot-select" class="font-bold text-slate-600 ml-1">Khung ca:</label>
+              <select
+                id="sim-slot-select"
+                class="px-3 py-1.5 rounded-xl border border-slate-300/90 bg-slate-50/80 font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-600"
+              >
+                <option value="auto" ${state.simSlot === 'auto' ? 'selected' : ''}>Tự động theo giờ VN</option>
+                <option value="morning" ${state.simSlot === 'morning' ? 'selected' : ''}>Ca Sáng (06h-12h)</option>
+                <option value="afternoon" ${state.simSlot === 'afternoon' ? 'selected' : ''}>Ca Chiều (12h-19h)</option>
+                <option value="night" ${state.simSlot === 'night' ? 'selected' : ''}>Ca Đêm (19h-06h)</option>
+              </select>
+
+              ${
+                (state.simDateId !== '' || state.simSlot !== 'auto')
+                  ? `<button id="reset-live-sim-btn" type="button" class="px-3 py-1.5 rounded-xl bg-slate-200/80 hover:bg-slate-300/80 text-slate-800 font-bold transition">Về hiện tại</button>`
+                  : ''
+              }
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
+            <div class="p-4 rounded-2xl bg-gradient-to-b from-slate-50 to-slate-100/70 border border-slate-200/80 flex flex-col justify-between transition hover:border-slate-300/90">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                    Tổng quân số Tổ ANKS
+                  </div>
+                  <div class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">
+                    ${allOfficers.length} <span class="text-sm font-bold text-slate-500">cán bộ</span>
+                  </div>
+                </div>
+                <span class="px-2.5 py-1 rounded-xl bg-white text-slate-700 ring-1 ring-slate-200/90 text-xs font-bold">
+                  Không tính CSNV
+                </span>
+              </div>
+              <div class="mt-3 flex flex-wrap gap-1.5">
+                ${allOfficers.map(name => {
+                  const active = isSamePerson(state.selectedOfficer, name);
+                  return `
+                    <button
+                      type="button"
+                      data-quick-officer="${escapeHTML(name)}"
+                      class="px-2 py-0.5 rounded-lg text-[11px] font-bold transition ${
+                        active
+                          ? 'bg-amber-300 text-slate-950 ring-1 ring-amber-500'
+                          : 'bg-white text-slate-700 border border-slate-200/90 hover:border-sky-400 hover:text-sky-950'
+                      }"
+                    >
+                      ${escapeHTML(name)}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-gradient-to-b from-emerald-50/75 to-teal-50/45 border border-emerald-200/80 flex flex-col justify-between transition hover:border-emerald-300/90">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-900">
+                    Quân số làm việc
+                  </div>
+                  <div class="text-2xl sm:text-3xl font-black text-emerald-950 mt-1">
+                    ${workingOfficers.length} <span class="text-sm font-bold text-emerald-700">cán bộ</span>
+                  </div>
+                </div>
+                <span class="px-2.5 py-1 rounded-xl bg-white/90 text-emerald-900 ring-1 ring-emerald-200/80 text-[11px] font-bold">
+                  Sẵn sàng công tác
+                </span>
+              </div>
+
+              <div class="mt-3 space-y-2">
+                <div class="flex flex-wrap gap-1.5">
+                  ${
+                    workingOfficers.length > 0
+                      ? workingOfficers.map(name => {
+                          const active = isSamePerson(state.selectedOfficer, name);
+                          return `
+                            <button
+                              type="button"
+                              data-quick-officer="${escapeHTML(name)}"
+                              class="px-2 py-0.5 rounded-lg text-[11px] font-bold transition ${
+                                active
+                                  ? 'bg-amber-300 text-slate-950 ring-1 ring-amber-500'
+                                  : 'bg-white text-emerald-950 border border-emerald-200/90 hover:border-emerald-400'
+                              }"
+                            >
+                              ${escapeHTML(name)}
+                            </button>
+                          `;
+                        }).join('')
+                      : `<span class="text-xs text-slate-500 italic">Không có cán bộ trong nhóm này.</span>`
+                  }
+                </div>
+                ${
+                  studyWorkLeaveNames.length > 0
+                    ? `<div class="px-2.5 py-1 rounded-xl bg-rose-50/90 border border-rose-200/80 text-[11px] font-semibold text-rose-900">
+                        Đi học / công tác (${studyWorkLeaveNames.length}): <strong>${escapeHTML(studyWorkLeaveNames.join(', '))}</strong>
+                      </div>`
+                    : ''
+                }
+                <p class="text-[11px] text-slate-500">
+                  * Không tính vị trí đang trực ca, nghỉ sau trực đêm và nghỉ do đi học, công tác.
+                </p>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-gradient-to-b from-sky-50/75 to-blue-50/45 border border-sky-200/80 flex flex-col justify-between transition hover:border-sky-300/90">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="text-[11px] font-extrabold uppercase tracking-wider text-sky-950">
+                    Đang trực ca (${escapeHTML(ctx.slotLabel)})
+                  </div>
+                  <div class="text-2xl sm:text-3xl font-black text-sky-950 mt-1">
+                    ${uniqueOnDutyNames.length} <span class="text-sm font-bold text-sky-700">cán bộ</span>
+                  </div>
+                </div>
+                <span class="px-2.5 py-1 rounded-xl bg-white/90 text-sky-900 ring-1 ring-sky-200/80 text-[11px] font-bold">
+                  B6-Cổng 4 &amp; Camera
+                </span>
+              </div>
+
+              <div class="mt-3 space-y-1.5">
+                ${
+                  uniqueOnDutyNames.length > 0
+                    ? uniqueOnDutyNames.map(item => {
+                        const sameSlotPositions = onDutyList
+                          .filter(x => isSamePerson(x.name, item.name))
+                          .map(x => x.position);
+                        return `
+                          <div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded-xl bg-white/95 border border-sky-200/80 text-xs shadow-2xs">
+                            <span class="font-extrabold text-sky-950">${escapeHTML(item.name)}</span>
+                            <span class="text-[11px] font-semibold text-sky-700 text-right">${escapeHTML(sameSlotPositions.join(', '))}</span>
+                          </div>
+                        `;
+                      }).join('')
+                    : `<p class="text-xs text-slate-500 italic">Không có dữ liệu ca trực cho ngày được chọn trong Tuần 51.</p>`
+                }
+                <p class="text-[11px] text-slate-500 pt-0.5">
+                  * Không tính vị trí không chia ca giờ (B3/CSNV, Kíp Trưởng, Hành Chính, Ghi Chú) và <strong>Sảnh, Sân đỗ TB phục vụ theo chuyến bay</strong>.
+                </p>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-gradient-to-b from-amber-50/75 to-orange-50/45 border border-amber-200/80 flex flex-col justify-between transition hover:border-amber-300/90">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-900">
+                    🌙 Nghỉ sau trực đêm
+                  </div>
+                  <div class="text-2xl sm:text-3xl font-black text-amber-950 mt-1">
+                    ${nightRestInfo.officers.length} <span class="text-sm font-bold text-amber-800">cán bộ</span>
+                  </div>
+                </div>
+                <span class="px-2.5 py-1 rounded-xl bg-white/90 text-amber-900 ring-1 ring-amber-200/80 text-[11px] font-bold">
+                  Ca 19h-06h hôm trước
+                </span>
+              </div>
+
+              <div class="mt-3 space-y-1.5">
+                ${
+                  nightRestInfo.officers.length > 0
+                    ? nightRestInfo.officers.map(o => `
+                        <div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded-xl bg-white/95 border border-amber-200/90 text-xs shadow-2xs">
+                          <span class="font-extrabold text-amber-950">${escapeHTML(o.name)}</span>
+                          <span class="text-[11px] font-semibold text-amber-800 text-right">Nghỉ sau ${escapeHTML(o.positions.join(' & '))} (${escapeHTML(o.startDow)} ${escapeHTML(o.startDate)})</span>
+                        </div>
+                      `).join('')
+                    : `<p class="text-xs text-slate-600 italic">Không có cán bộ nghỉ trực đêm trong ngày này (${escapeHTML(nightRestInfo.sourceLabel)}).</p>`
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const simDateEl = document.getElementById('sim-date-select');
+      if (simDateEl) {
+        simDateEl.addEventListener('change', e => {
+          state.simDateId = e.target.value;
+          renderLiveStatusBar();
+        });
+      }
+
+      const simSlotEl = document.getElementById('sim-slot-select');
+      if (simSlotEl) {
+        simSlotEl.addEventListener('change', e => {
+          state.simSlot = e.target.value;
+          renderLiveStatusBar();
+        });
+      }
+
+      const resetSimBtn = document.getElementById('reset-live-sim-btn');
+      if (resetSimBtn) {
+        resetSimBtn.addEventListener('click', () => {
+          state.simDateId = '';
+          state.simSlot = 'auto';
+          renderLiveStatusBar();
+        });
+      }
+
+      container.querySelectorAll('[data-quick-officer]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const clickedName = btn.getAttribute('data-quick-officer') || '';
+          state.selectedOfficer = isSamePerson(state.selectedOfficer, clickedName) ? '' : clickedName;
+          renderOfficerFilterBar();
+          renderPersonalSummary();
+          renderMatrixTable();
+        });
+      });
+    }
+
+    function renderOfficerFilterBar() {
+      const bar = document.getElementById('officer-filter-bar');
+      if (!bar) return;
+
+      const officers = getAllOfficers();
+      const filteredOfficers = state.searchQuery.trim()
+        ? officers.filter(name => normalizeKey(name).includes(normalizeKey(state.searchQuery.trim())))
+        : officers;
+
+      bar.innerHTML = `
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div class="flex-1 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label for="officer-search-input" class="text-xs sm:text-sm font-extrabold text-slate-800 flex items-center gap-2">
+                <span>🔍 Tra cứu lịch trực &amp; vị trí cá nhân trong tuần</span>
+                ${
+                  state.selectedOfficer
+                    ? `<span class="px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-950 text-xs font-extrabold">Đang xem: ${escapeHTML(state.selectedOfficer)}</span>`
+                    : ''
+                }
+              </label>
+
+              ${
+                state.selectedOfficer || state.searchQuery
+                  ? `<button
+                      id="clear-officer-filter-btn"
+                      type="button"
+                      class="text-xs font-bold text-rose-600 hover:text-rose-800 underline underline-offset-2"
+                    >
+                      Xóa lựa chọn / hiển thị tất cả
+                    </button>`
+                  : ''
+              }
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2.5">
+              <div class="relative sm:w-64 shrink-0">
+                <input
+                  id="officer-search-input"
+                  type="text"
+                  value="${escapeHTML(state.searchQuery)}"
+                  placeholder="Gõ tên cán bộ (vd: Cường, Chính...)"
+                  class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                />
+              </div>
+
+              <div class="flex flex-wrap items-center gap-1.5 flex-1">
+                ${
+                  filteredOfficers.length > 0
+                    ? filteredOfficers.map(name => {
+                        const isSelected = isSamePerson(state.selectedOfficer, name);
+                        return `
+                          <button
+                            type="button"
+                            data-officer-chip="${escapeHTML(name)}"
+                            class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                              isSelected
+                                ? 'bg-amber-400 text-slate-950 border-amber-500 shadow-xs'
+                                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-950'
+                            }"
+                          >
+                            ${escapeHTML(name)}
+                          </button>
+                        `;
+                      }).join('')
+                    : `<span class="text-xs text-slate-500 italic py-1.5">Không tìm thấy cán bộ khớp với "${escapeHTML(state.searchQuery)}".</span>`
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const searchInput = document.getElementById('officer-search-input');
+      if (searchInput) {
+        searchInput.addEventListener('input', e => {
+          state.searchQuery = e.target.value;
+          const q = normalizeKey(state.searchQuery.trim());
+          if (q) {
+            const exact = officers.find(n => normalizeKey(n) === q);
+            const partial = exact || officers.find(n => normalizeKey(n).includes(q));
+            state.selectedOfficer = partial || '';
+          } else {
+            state.selectedOfficer = '';
+          }
+          renderOfficerFilterBar();
+          renderPersonalSummary();
+          renderMatrixTable();
+          const nextInput = document.getElementById('officer-search-input');
+          if (nextInput) {
+            nextInput.focus();
+            const len = nextInput.value.length;
+            nextInput.setSelectionRange(len, len);
+          }
+        });
+      }
+
+      bar.querySelectorAll('[data-officer-chip]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const name = btn.getAttribute('data-officer-chip') || '';
+          state.selectedOfficer = isSamePerson(state.selectedOfficer, name) ? '' : name;
+          renderOfficerFilterBar();
+          renderPersonalSummary();
+          renderMatrixTable();
+        });
+      });
+
+      const clearBtn = document.getElementById('clear-officer-filter-btn');
+      if (clearBtn) {
+        clearBtn.addEventListener('click', () => {
+          state.selectedOfficer = '';
+          state.searchQuery = '';
+          renderOfficerFilterBar();
+          renderPersonalSummary();
+          renderMatrixTable();
+        });
+      }
+    }
+
+    /**
+     * Xây dựng lịch trực cá nhân theo từng ngày trong tuần (bao gồm cả Nghỉ trực đêm ngày hôm sau)
+     */
+    function buildOfficerPersonalSchedule(officerName) {
+      const days = state.schedule.map((row, index) => {
+        const duties = [];
+        let hasNightDuty = false;
+
+        COLUMN_DEFINITIONS.forEach(col => {
+          const names = parseNames(row[col.key]);
+          if (names.some(n => isSamePerson(n, officerName))) {
+            duties.push({
+              colKey: col.key,
+              shortPos: col.shortPos,
+              shift: col.shift,
+              isNightShift: col.isNightShift
+            });
+            if (col.isNightShift) {
+              hasNightDuty = true;
+            }
+          }
+        });
+
+        let isNightRestToday = false;
+        let prevNightSource = '';
+        if (index > 0) {
+          const prevRow = state.schedule[index - 1];
+          const prevNightNames = COLUMN_DEFINITIONS
+            .filter(c => c.isNightShift)
+            .flatMap(c => parseNames(prevRow[c.key]));
+          if (prevNightNames.some(n => isSamePerson(n, officerName))) {
+            isNightRestToday = true;
+            prevNightSource = `${prevRow.dowLabel} (${prevRow.date})`;
+          }
+        } else if (row.id) {
+          const d = new Date(`${row.id}T12:00:00+07:00`);
+          d.setDate(d.getDate() - 1);
+          const prevIso = d.toISOString().slice(0, 10);
+          const prevRow = state.schedule.find(r => r.id === prevIso);
+          if (prevRow) {
+            const prevNightNames = COLUMN_DEFINITIONS
+              .filter(c => c.isNightShift)
+              .flatMap(c => parseNames(prevRow[c.key]));
+            if (prevNightNames.some(n => isSamePerson(n, officerName))) {
+              isNightRestToday = true;
+              prevNightSource = `${prevRow.dowLabel} (${prevRow.date})`;
+            }
+          }
+        }
+
+        return {
+          row,
+          duties,
+          hasNightDuty,
+          isNightRestToday,
+          prevNightSource
+        };
+      });
+
+      const lastDay = days[days.length - 1];
+      let nextWeekNightRest = null;
+      if (lastDay && lastDay.hasNightDuty) {
+        nextWeekNightRest = {
+          dateLabel: 'Thứ 3 (22/12/26)',
+          sourceLabel: `${lastDay.row.dowLabel} (${lastDay.row.date})`
+        };
+      }
+
+      const totalDuties = days.reduce((sum, d) => sum + d.duties.length, 0);
+      const totalNightRestDays = days.filter(d => d.isNightRestToday).length + (nextWeekNightRest ? 1 : 0);
+
+      return {
+        days,
+        nextWeekNightRest,
+        totalDuties,
+        totalNightRestDays
+      };
+    }
+
+    function renderPersonalSummary() {
+      const section = document.getElementById('personal-summary-section');
+      if (!section) return;
+
+      if (!state.selectedOfficer) {
+        section.className = 'hidden';
+        section.innerHTML = '';
+        return;
+      }
+
+      const summary = buildOfficerPersonalSchedule(state.selectedOfficer);
+      const profile = getOfficerProfile(state.selectedOfficer);
+      const isEditingThisProfile =
+        state.isAdmin && isSamePerson(state.editingProfileOfficer, state.selectedOfficer);
+
+      const initials = String(state.selectedOfficer || '?')
+        .trim()
+        .split(/\s+/)
+        .slice(-2)
+        .map(w => w[0] || '')
+        .join('')
+        .toUpperCase() || 'CB';
+
+      const avatarHtml = profile.avatarUrl
+        ? `
+          <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl border-2 border-amber-300 shadow-sm bg-white shrink-0 overflow-hidden relative">
+            <img
+              src="${escapeHTML(profile.avatarUrl)}"
+              alt="Ảnh thẻ ${escapeHTML(state.selectedOfficer)}"
+              style="width: 100%; height: 100%; object-fit: cover; object-position: ${profile.avatarPosX}% ${profile.avatarPosY}%; transform: scale(${profile.avatarScale / 100}); transform-origin: ${profile.avatarPosX}% ${profile.avatarPosY}%;"
+              onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+            />
+            <div class="hidden w-full h-full bg-gradient-to-br from-sky-800 to-indigo-950 text-amber-300 font-black text-base items-center justify-center">
+              ${escapeHTML(initials)}
+            </div>
+          </div>
+        `
+        : `
+          <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-sky-800 to-indigo-950 text-amber-300 font-black text-base border-2 border-amber-300 flex items-center justify-center shrink-0 shadow-sm">
+            ${escapeHTML(initials)}
+          </div>
+        `;
+
+      section.className = 'bg-white rounded-2xl shadow-sm border border-amber-300/90 overflow-hidden';
+
+      section.innerHTML = `
+        <div class="px-4 sm:px-6 py-4 bg-gradient-to-r from-amber-50 via-yellow-50/70 to-white border-b border-amber-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div class="flex items-center gap-3.5">
+            ${avatarHtml}
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-xs font-black">
+                  TÓM TẮT CÁ NHÂN
+                </span>
+                <h2 class="text-base sm:text-lg font-black text-slate-900">
+                  Lịch trực Tuần 51 của đồng chí: <span class="text-blue-900 underline decoration-amber-400 decoration-2">${escapeHTML(state.selectedOfficer)}</span>
+                </h2>
+              </div>
+
+              <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border border-slate-200 font-bold text-slate-800 shadow-2xs">
+                  <span>📞</span>
+                  <span>${
+                    profile.phone
+                      ? `<a href="tel:${escapeHTML(profile.phone.replace(/[^+\d]/g, ''))}" class="text-blue-900 hover:underline">${escapeHTML(profile.phone)}</a>`
+                      : `<span class="text-slate-400 italic font-medium">Chưa cập nhật số điện thoại</span>`
+                  }</span>
+                </span>
+                <span class="text-slate-600">
+                  Tổng phân công: <strong>${summary.totalDuties}</strong> lượt • Nghỉ trực đêm: <strong>${summary.totalNightRestDays}</strong> ngày
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 self-start lg:self-center">
+            ${
+              state.isAdmin
+                ? `<button
+                    id="toggle-edit-profile-btn"
+                    type="button"
+                    class="px-3 py-1.5 rounded-xl ${
+                      isEditingThisProfile
+                        ? 'bg-blue-900 text-white font-extrabold'
+                        : 'bg-amber-300 hover:bg-amber-400 text-slate-950 font-extrabold'
+                    } text-xs transition"
+                  >
+                    ${isEditingThisProfile ? 'Đóng sửa SĐT & Ảnh thẻ' : '✏️ Sửa SĐT & Ảnh thẻ'}
+                  </button>`
+                : ''
+            }
+            <button
+              id="close-personal-summary-btn"
+              type="button"
+              class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold text-slate-700 transition"
+            >
+              Đóng tóm tắt
+            </button>
+          </div>
+        </div>
+
+        ${
+          isEditingThisProfile
+            ? `
+              <form id="officer-profile-form" class="px-4 sm:px-6 py-4 bg-sky-50/80 border-b border-sky-200 space-y-3.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="text-xs font-extrabold uppercase tracking-wider text-sky-950">
+                    Cập nhật hồ sơ cán bộ: <span class="text-blue-700">${escapeHTML(state.selectedOfficer)}</span>
+                  </div>
+                  ${
+                    profile.phone || profile.avatarUrl
+                      ? `<button
+                          id="clear-officer-profile-btn"
+                          type="button"
+                          class="text-xs font-bold text-rose-700 hover:text-rose-900 underline underline-offset-2"
+                        >
+                          Xóa SĐT &amp; Ảnh thẻ
+                        </button>`
+                      : ''
+                  }
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  <div>
+                    <label for="profile-phone-input" class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 mb-1">
+                      Số điện thoại liên hệ
+                    </label>
+                    <input
+                      id="profile-phone-input"
+                      type="tel"
+                      value="${escapeHTML(profile.phone)}"
+                      placeholder="VD: 0912 345 678"
+                      class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    />
+                  </div>
+
+                  <div class="space-y-1.5">
+                    <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
+                      Ảnh thẻ cán bộ (Chọn tệp hoặc dán URL)
+                    </label>
+                    <div class="flex items-center gap-2">
+                      <label class="px-3 py-2 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-xs font-bold cursor-pointer shrink-0 transition">
+                        📷 Tải ảnh thẻ
+                        <input id="profile-avatar-file" type="file" accept="image/*" class="hidden" />
+                      </label>
+                      <input
+                        id="profile-avatar-url"
+                        type="text"
+                        value="${escapeHTML(profile.avatarUrl.startsWith('data:') ? '' : profile.avatarUrl)}"
+                        placeholder="${profile.avatarUrl.startsWith('data:') ? 'Đã tải ảnh thẻ từ máy' : 'Dán URL ảnh thẻ...'}"
+                        class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      />
+                    </div>
+
+                    <div class="p-3 rounded-xl bg-white border border-slate-200 space-y-2.5">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
+                          Căn chỉnh ảnh thẻ
+                        </span>
+                        <button
+                          id="reset-avatar-align-btn"
+                          type="button"
+                          class="text-[11px] font-bold text-blue-700 hover:text-blue-900 underline underline-offset-2"
+                        >
+                          Đặt lại căn chỉnh
+                        </button>
+                      </div>
+
+                      <div class="flex items-center gap-3">
+                        <div class="w-16 h-16 rounded-2xl border-2 border-blue-200 bg-slate-100 overflow-hidden shrink-0 flex items-center justify-center">
+                          <img
+                            id="profile-align-preview-img"
+                            src="${escapeHTML(profile.avatarUrl || '')}"
+                            alt="Xem trước ảnh thẻ"
+                            style="display: ${profile.avatarUrl ? 'block' : 'none'}; width: 100%; height: 100%; object-fit: cover; object-position: ${profile.avatarPosX}% ${profile.avatarPosY}%; transform: scale(${profile.avatarScale / 100}); transform-origin: ${profile.avatarPosX}% ${profile.avatarPosY}%;"
+                            onerror="this.style.display='none';"
+                          />
+                          <span id="profile-align-preview-empty" class="text-[10px] font-bold text-slate-400 text-center px-1 ${profile.avatarUrl ? 'hidden' : ''}">
+                            Chưa có ảnh
+                          </span>
+                        </div>
+
+                        <div class="flex-1 space-y-2 text-[11px]">
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="font-bold text-slate-600 w-16">Thu phóng:</span>
+                            <input
+                              id="profile-avatar-scale"
+                              type="range"
+                              min="80"
+                              max="250"
+                              value="${profile.avatarScale}"
+                              class="flex-1 accent-blue-700 cursor-pointer"
+                            />
+                            <span id="profile-avatar-scale-val" class="font-mono font-bold text-slate-800 w-10 text-right">${profile.avatarScale}%</span>
+                          </div>
+
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="font-bold text-slate-600 w-16">Ngang (X):</span>
+                            <input
+                              id="profile-avatar-posx"
+                              type="range"
+                              min="0"
+                              max="100"
+                              value="${profile.avatarPosX}"
+                              class="flex-1 accent-blue-700 cursor-pointer"
+                            />
+                            <span id="profile-avatar-posx-val" class="font-mono font-bold text-slate-800 w-10 text-right">${profile.avatarPosX}%</span>
+                          </div>
+
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="font-bold text-slate-600 w-16">Dọc (Y):</span>
+                            <input
+                              id="profile-avatar-posy"
+                              type="range"
+                              min="0"
+                              max="100"
+                              value="${profile.avatarPosY}"
+                              class="flex-1 accent-blue-700 cursor-pointer"
+                            />
+                            <span id="profile-avatar-posy-val" class="font-mono font-bold text-slate-800 w-10 text-right">${profile.avatarPosY}%</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2">
+                  <button
+                    id="cancel-profile-edit-btn"
+                    type="button"
+                    class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold text-slate-700 transition"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold shadow-2xs transition"
+                  >
+                    💾 Lưu SĐT &amp; Ảnh thẻ
+                  </button>
+                </div>
+              </form>
+            `
+            : ''
+        }
+
+        <div class="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
+          ${summary.days.map(item => {
+            const hasDuties = item.duties.length > 0;
+            return `
+              <div class="rounded-xl border p-3 flex flex-col justify-between gap-2.5 ${
+                hasDuties
+                  ? 'bg-amber-50/45 border-amber-300'
+                  : item.isNightRestToday
+                    ? 'bg-indigo-50/50 border-indigo-200'
+                    : 'bg-slate-50/70 border-slate-200'
+              }">
+                <div>
+                  <div class="flex items-center justify-between gap-1 pb-2 border-b border-slate-200/80">
+                    <span class="text-xs font-black ${item.row.isWeekend ? 'text-rose-600' : 'text-slate-900'}">
+                      ${escapeHTML(item.row.dowLabel)}
+                    </span>
+                    <span class="text-[11px] font-bold text-slate-500">
+                      ${escapeHTML(item.row.date)}
+                    </span>
+                  </div>
+
+                  ${
+                    item.isNightRestToday
+                      ? `<div class="mt-2 px-2.5 py-1.5 rounded-lg bg-indigo-900 text-white text-[11px] font-extrabold flex items-center gap-1.5 shadow-2xs">
+                          <span>🌙</span>
+                          <span>Nghỉ trực đêm <span class="font-normal text-indigo-200">(sau ${escapeHTML(item.prevNightSource)})</span></span>
+                        </div>`
+                      : ''
+                  }
+
+                  <div class="mt-2 space-y-1.5">
+                    ${
+                      hasDuties
+                        ? item.duties.map(d => `
+                            <div class="px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 shadow-2xs">
+                              <div class="text-xs font-extrabold text-blue-950">${escapeHTML(d.shortPos)}</div>
+                              <div class="text-[11px] font-semibold text-amber-800">
+                                ${d.shift === 'Phục vụ theo chuyến bay' ? escapeHTML(d.shift) : `Ca: ${escapeHTML(d.shift)}`} ${d.isNightShift ? '• 🌙 Trực đêm' : ''}
+                              </div>
+                            </div>
+                          `).join('')
+                        : (!item.isNightRestToday
+                            ? `<div class="text-xs text-slate-400 italic py-2">Không có phân công ca trực</div>`
+                            : '')
+                    }
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        ${
+          summary.nextWeekNightRest
+            ? `<div class="px-4 sm:px-6 pb-4">
+                <div class="px-3.5 py-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-semibold text-indigo-950 flex items-center gap-2">
+                  <span>🌙</span>
+                  <span>
+                    <strong>Lưu ý đầu tuần kế tiếp:</strong> Do có ca trực đêm vào <strong>${escapeHTML(summary.nextWeekNightRest.sourceLabel)}</strong>, đồng chí được <strong>Nghỉ trực đêm</strong> vào <strong>${escapeHTML(summary.nextWeekNightRest.dateLabel)}</strong>.
+                  </span>
+                </div>
+              </div>`
+            : ''
+        }
+      `;
+
+      const closeBtn = document.getElementById('close-personal-summary-btn');
+      if (closeBtn) {
+        closeBtn.addEventListener('click', () => {
+          state.selectedOfficer = '';
+          state.editingProfileOfficer = '';
+          renderOfficerFilterBar();
+          renderPersonalSummary();
+          renderMatrixTable();
+        });
+      }
+
+      const toggleProfileBtn = document.getElementById('toggle-edit-profile-btn');
+      if (toggleProfileBtn) {
+        toggleProfileBtn.addEventListener('click', () => {
+          if (isEditingThisProfile) {
+            state.editingProfileOfficer = '';
+          } else {
+            state.editingProfileOfficer = state.selectedOfficer;
+          }
+          renderPersonalSummary();
+        });
+      }
+
+      const profileForm = document.getElementById('officer-profile-form');
+      if (profileForm) {
+        let pendingDataAvatar = profile.avatarUrl.startsWith('data:') ? profile.avatarUrl : '';
+        let draftScale = profile.avatarScale;
+        let draftPosX = profile.avatarPosX;
+        let draftPosY = profile.avatarPosY;
+
+        const scaleSlider = document.getElementById('profile-avatar-scale');
+        const posXSlider = document.getElementById('profile-avatar-posx');
+        const posYSlider = document.getElementById('profile-avatar-posy');
+        const scaleValEl = document.getElementById('profile-avatar-scale-val');
+        const posXValEl = document.getElementById('profile-avatar-posx-val');
+        const posYValEl = document.getElementById('profile-avatar-posy-val');
+        const previewImgEl = document.getElementById('profile-align-preview-img');
+        const previewEmptyEl = document.getElementById('profile-align-preview-empty');
+        const urlInputEl = document.getElementById('profile-avatar-url');
+
+        const getCurrentPreviewSrc = () => {
+          const typedUrl = (urlInputEl?.value || '').trim();
+          return typedUrl || pendingDataAvatar || profile.avatarUrl || '';
+        };
+
+        const syncAlignPreview = () => {
+          if (scaleValEl) scaleValEl.textContent = `${draftScale}%`;
+          if (posXValEl) posXValEl.textContent = `${draftPosX}%`;
+          if (posYValEl) posYValEl.textContent = `${draftPosY}%`;
+          if (scaleSlider) scaleSlider.value = draftScale;
+          if (posXSlider) posXSlider.value = draftPosX;
+          if (posYSlider) posYSlider.value = draftPosY;
+
+          const activeSrc = getCurrentPreviewSrc();
+          if (previewImgEl) {
+            if (activeSrc) {
+              previewImgEl.src = activeSrc;
+              previewImgEl.style.display = 'block';
+              previewImgEl.style.objectPosition = `${draftPosX}% ${draftPosY}%`;
+              previewImgEl.style.transform = `scale(${draftScale / 100})`;
+              previewImgEl.style.transformOrigin = `${draftPosX}% ${draftPosY}%`;
+              if (previewEmptyEl) previewEmptyEl.classList.add('hidden');
+            } else {
+              previewImgEl.style.display = 'none';
+              if (previewEmptyEl) previewEmptyEl.classList.remove('hidden');
+            }
+          }
+        };
+
+        if (scaleSlider) {
+          scaleSlider.addEventListener('input', ev => {
+            draftScale = Number(ev.target.value);
+            syncAlignPreview();
+          });
+        }
+        if (posXSlider) {
+          posXSlider.addEventListener('input', ev => {
+            draftPosX = Number(ev.target.value);
+            syncAlignPreview();
+          });
+        }
+        if (posYSlider) {
+          posYSlider.addEventListener('input', ev => {
+            draftPosY = Number(ev.target.value);
+            syncAlignPreview();
+          });
+        }
+        if (urlInputEl) {
+          urlInputEl.addEventListener('input', () => {
+            if (urlInputEl.value.trim()) pendingDataAvatar = '';
+            syncAlignPreview();
+          });
+        }
+
+        const resetAlignBtn = document.getElementById('reset-avatar-align-btn');
+        if (resetAlignBtn) {
+          resetAlignBtn.addEventListener('click', () => {
+            draftScale = 100;
+            draftPosX = 50;
+            draftPosY = 50;
+            syncAlignPreview();
+          });
+        }
+
+        const avatarFileInput = document.getElementById('profile-avatar-file');
+        if (avatarFileInput) {
+          avatarFileInput.addEventListener('change', ev => {
+            const file = ev.target.files && ev.target.files[0];
+            if (!file) return;
+            if (!file.type.startsWith('image/')) {
+              showToast('Vui lòng chọn tệp ảnh thẻ hợp lệ (PNG, JPG...).', 'error');
+              return;
+            }
+            compressImageFile(file, 320, 0.85, dataUrl => {
+              pendingDataAvatar = dataUrl;
+              const urlInput = document.getElementById('profile-avatar-url');
+              if (urlInput) {
+                urlInput.value = '';
+                urlInput.placeholder = 'Đã tải ảnh thẻ từ máy (sẵn sàng lưu)';
+              }
+              syncAlignPreview();
+              showToast('Đã tải ảnh thẻ, hãy căn chỉnh và bấm "Lưu SĐT & Ảnh thẻ" để hoàn tất.', 'info');
+            });
+          });
+        }
+
+        const clearProfileBtn = document.getElementById('clear-officer-profile-btn');
+        if (clearProfileBtn) {
+          clearProfileBtn.addEventListener('click', () => {
+            upsertOfficerProfile(state.selectedOfficer, '', '', 100, 50, 50);
+            state.editingProfileOfficer = '';
+            showToast(`Đã xóa thông tin SĐT và ảnh thẻ của đồng chí ${state.selectedOfficer}.`, 'info');
+            renderPersonalSummary();
+          });
+        }
+
+        const cancelProfileBtn = document.getElementById('cancel-profile-edit-btn');
+        if (cancelProfileBtn) {
+          cancelProfileBtn.addEventListener('click', () => {
+            state.editingProfileOfficer = '';
+            renderPersonalSummary();
+          });
+        }
+
+        profileForm.addEventListener('submit', ev => {
+          ev.preventDefault();
+          const phoneVal = document.getElementById('profile-phone-input')?.value.trim() || '';
+          const urlVal = document.getElementById('profile-avatar-url')?.value.trim() || '';
+          const finalAvatar = urlVal || pendingDataAvatar || (profile.avatarUrl.startsWith('data:') ? profile.avatarUrl : '');
+
+          upsertOfficerProfile(state.selectedOfficer, phoneVal, finalAvatar, draftScale, draftPosX, draftPosY);
+          state.editingProfileOfficer = '';
+          showToast(`Đã lưu số điện thoại và ảnh thẻ cho đồng chí ${state.selectedOfficer}!`, 'success');
+          renderPersonalSummary();
+        });
+      }
+    }
+
+    /**
+     * Render toàn bộ các hàng của Bảng Ma Trận
+     */
+    function renderMatrixTable() {
+      const tbody = document.getElementById('matrix-tbody');
+      const modePill = document.getElementById('matrix-mode-pill');
+      const helperText = document.getElementById('matrix-helper-text');
+      if (!tbody) return;
+
+      if (modePill) {
+        if (state.isAdmin) {
+          modePill.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-300 text-slate-950';
+          modePill.textContent = 'Chế độ Quản lý — Bấm trực tiếp vào ô để sửa';
+        } else {
+          modePill.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800';
+          modePill.textContent = 'Chế độ xem tra cứu';
+        }
+      }
+
+      if (helperText) {
+        if (state.isAdmin) {
+          helperText.className = 'text-xs sm:text-sm text-slate-600 mt-1';
+          helperText.textContent = 'Bạn đang đăng nhập Quản lý: bấm vào bất kỳ ô vị trí nào trên bảng ma trận để chọn tên cán bộ có sẵn hoặc nhập tên mới và lưu ngay.';
+        } else if (state.selectedOfficer) {
+          helperText.className = 'text-xs sm:text-sm text-slate-600 mt-1';
+          helperText.textContent = `Đang làm nổi bật các vị trí trực của đồng chí "${state.selectedOfficer}" trên ma trận (các ô sáng màu vàng).`;
+        } else {
+          helperText.className = 'hidden text-xs sm:text-sm text-slate-600 mt-1';
+          helperText.textContent = '';
+        }
+      }
+
+      const hasActiveFilter = Boolean(state.selectedOfficer);
+      const allOfficers = getAllOfficers();
+
+      const rowsWithIndex = state.schedule
+        .map((row, rowIndex) => ({ row, rowIndex }))
+        .filter(({ row }) => !row.adminOnly || state.isAdmin);
+
+      tbody.innerHTML = rowsWithIndex.map(({ row, rowIndex }) => {
+        let nightRestNamesToday = [];
+        let prevDaySourceLabel = '';
+        if (rowIndex > 0) {
+          const prevRow = state.schedule[rowIndex - 1];
+          prevDaySourceLabel = `${prevRow.dowLabel} ${prevRow.date}`;
+          const set = new Set();
+          COLUMN_DEFINITIONS.filter(c => c.isNightShift).forEach(col => {
+            parseNames(prevRow[col.key]).forEach(n => {
+              if (normalizeKey(n) !== 'csnv') set.add(n);
+            });
+          });
+          nightRestNamesToday = Array.from(set);
+        } else if (row.id) {
+          const d = new Date(`${row.id}T12:00:00+07:00`);
+          d.setDate(d.getDate() - 1);
+          const prevIso = d.toISOString().slice(0, 10);
+          const prevRow = state.schedule.find(r => r.id === prevIso);
+          if (prevRow) {
+            prevDaySourceLabel = `${prevRow.dowLabel} ${prevRow.date}`;
+            const set = new Set();
+            COLUMN_DEFINITIONS.filter(c => c.isNightShift).forEach(col => {
+              parseNames(prevRow[col.key]).forEach(n => {
+                if (normalizeKey(n) !== 'csnv') set.add(n);
+              });
+            });
+            nightRestNamesToday = Array.from(set);
+          }
+        }
+
+        const isOfficerRestingToday =
+          hasActiveFilter && nightRestNamesToday.some(n => isSamePerson(n, state.selectedOfficer));
+
+        const rowBaseClass = row.isWeekend ? 'bg-amber-50/25' : 'bg-white';
+        const dowColorClass = row.isWeekend ? 'text-rose-600 font-black' : 'text-slate-900 font-extrabold';
+
+        const cellsHtml = COLUMN_DEFINITIONS.map(col => {
+          const rawVal = row[col.key] || '';
+          const names = parseNames(rawVal);
+          const isEditing =
+            state.isAdmin &&
+            state.editingCell &&
+            state.editingCell.rowIndex === rowIndex &&
+            state.editingCell.colKey === col.key;
+
+          const rowHasMatch = hasActiveFilter && names.some(n => isSamePerson(n, state.selectedOfficer));
+          const cellStateClass = isEditing
+            ? 'cell-editing'
+            : rowHasMatch
+              ? 'cell-matched'
+              : hasActiveFilter
+                ? 'cell-dimmed'
+                : col.baseBg;
+
+          const editableAttr = state.isAdmin
+            ? `role="button" tabindex="0" data-edit-row="${rowIndex}" data-edit-col="${col.key}" title="Bấm để sửa ${escapeHTML(col.label)}"`
+            : '';
+
+          const cursorClass = state.isAdmin ? 'cursor-pointer hover:ring-2 hover:ring-inset hover:ring-blue-500' : '';
+
+          if (isEditing) {
+            const suggestedOptions = allOfficers
+              .map(o => `<option value="${escapeHTML(o)}">${escapeHTML(o)}</option>`)
+              .join('');
+
+            return `
+              <td class="border border-slate-300 p-1.5 align-middle min-w-[165px] ${cellStateClass}">
+                <div class="relative space-y-1.5 text-left" onclick="event.stopPropagation()">
+                  <div class="relative">
+                    <input
+                      id="inline-cell-input"
+                      type="text"
+                      value="${escapeHTML(rawVal)}"
+                      placeholder="Gõ chữ cái tên cán bộ..."
+                      autocomplete="off"
+                      class="w-full px-2 py-1 rounded-lg border border-blue-500 bg-white text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    />
+                    <div
+                      id="inline-autocomplete-list"
+                      class="hidden absolute left-0 right-0 top-full mt-1 z-40 max-h-36 overflow-y-auto rounded-lg border border-blue-300 bg-white shadow-xl divide-y divide-slate-100"
+                    ></div>
+                  </div>
+                  <select
+                    id="inline-cell-select"
+                    class="w-full px-1.5 py-1 rounded-lg border border-slate-300 bg-slate-50 text-[11px] font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  >
+                    <option value="">-- Chọn nhanh tên --</option>
+                    <option value="CSNV">CSNV</option>
+                    ${suggestedOptions}
+                  </select>
+                  <div class="flex items-center justify-end gap-1 pt-0.5">
+                    <button
+                      id="inline-cell-save"
+                      type="button"
+                      class="px-2 py-1 rounded-md bg-blue-700 hover:bg-blue-800 text-white text-[11px] font-bold"
+                    >
+                      Lưu
+                    </button>
+                    <button
+                      id="inline-cell-cancel"
+                      type="button"
+                      class="px-2 py-1 rounded-md bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold"
+                    >
+                      Hủy
+                    </button>
+                  </div>
+                </div>
+              </td>
+            `;
+          }
+
+          return `
+            <td
+              ${editableAttr}
+              class="border border-slate-300 px-2 py-2 align-middle transition ${cellStateClass} ${cursorClass}"
+            >
+              ${
+                names.length > 0
+                  ? `<div class="flex flex-wrap items-center justify-center gap-1">
+                      ${names.map(person => {
+                        const isMatched = hasActiveFilter && isSamePerson(person, state.selectedOfficer);
+                        const chipClass = getOfficerChipClasses(col.key, isMatched);
+                        return `<span class="inline-block px-2 py-0.5 rounded-md text-xs leading-tight ${chipClass}">${escapeHTML(person)}</span>`;
+                      }).join('')}
+                    </div>`
+                  : `<span class="text-slate-300 text-xs select-none">${state.isAdmin ? '+ Thêm' : '—'}</span>`
+              }
+            </td>
+          `;
+        }).join('');
+
+        return `
+          <tr class="${rowBaseClass} hover:bg-slate-50/90 transition-colors">
+            <td class="border border-slate-300 px-2 py-2.5 sticky left-0 z-10 ${row.isWeekend ? 'bg-amber-50' : 'bg-white'} ${dowColorClass}">
+              ${escapeHTML(row.dow)}
+            </td>
+            <td class="border border-slate-300 px-2.5 py-2.5 sticky left-[54px] z-10 ${row.isWeekend ? 'bg-amber-50' : 'bg-white'} font-bold text-slate-800">
+              <div>${escapeHTML(row.date)}</div>
+              ${
+                isOfficerRestingToday
+                  ? `<div class="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-900 text-white text-[10px] font-extrabold leading-tight" title="Nghỉ sau ca trực đêm bắt đầu từ ${escapeHTML(prevDaySourceLabel)}">
+                      🌙 Nghỉ trực đêm (${escapeHTML(prevDaySourceLabel)})
+                    </div>`
+                  : ''
+              }
+            </td>
+            ${cellsHtml}
+          </tr>
+        `;
+      }).join('');
+
+      if (state.isAdmin) {
+        tbody.querySelectorAll('[data-edit-row]').forEach(td => {
+          const openEditor = () => {
+            const rIdx = Number(td.getAttribute('data-edit-row'));
+            const cKey = td.getAttribute('data-edit-col');
+            state.editingCell = { rowIndex: rIdx, colKey: cKey };
+            renderMatrixTable();
+
+            const inputEl = document.getElementById('inline-cell-input');
+            const autocompleteEl = document.getElementById('inline-autocomplete-list');
+            const selectEl = document.getElementById('inline-cell-select');
+            const saveBtn = document.getElementById('inline-cell-save');
+            const cancelBtn = document.getElementById('inline-cell-cancel');
+
+            const candidatePool = ['CSNV', ...allOfficers];
+            let activeSuggestionIdx = -1;
+            let currentSuggestions = [];
+
+            const applySuggestedName = chosenName => {
+              if (!inputEl || !chosenName) return;
+              const rawText = inputEl.value;
+              const lastCommaIdx = rawText.lastIndexOf(',');
+              if (lastCommaIdx >= 0) {
+                const prefixParts = parseNames(rawText.slice(0, lastCommaIdx));
+                if (!prefixParts.some(p => isSamePerson(p, chosenName))) {
+                  prefixParts.push(chosenName);
+                }
+                inputEl.value = prefixParts.join(', ');
+              } else {
+                inputEl.value = chosenName;
+              }
+              hideAutocomplete();
+              inputEl.focus();
+            };
+
+            const hideAutocomplete = () => {
+              if (!autocompleteEl) return;
+              autocompleteEl.classList.add('hidden');
+              autocompleteEl.innerHTML = '';
+              activeSuggestionIdx = -1;
+              currentSuggestions = [];
+            };
+
+            const renderAutocomplete = () => {
+              if (!inputEl || !autocompleteEl) return;
+              const rawText = inputEl.value;
+              const lastCommaIdx = rawText.lastIndexOf(',');
+              const currentToken = (lastCommaIdx >= 0 ? rawText.slice(lastCommaIdx + 1) : rawText).trim();
+
+              if (!currentToken) {
+                hideAutocomplete();
+                return;
+              }
+
+              const q = normalizeKey(currentToken);
+              const existingBeforeComma = lastCommaIdx >= 0 ? parseNames(rawText.slice(0, lastCommaIdx)) : [];
+
+              currentSuggestions = candidatePool.filter(name => {
+                if (existingBeforeComma.some(p => isSamePerson(p, name))) return false;
+                return normalizeKey(name).includes(q);
+              });
+
+              currentSuggestions.sort((a, b) => {
+                const aStarts = normalizeKey(a).startsWith(q) ? 0 : 1;
+                const bStarts = normalizeKey(b).startsWith(q) ? 0 : 1;
+                if (aStarts !== bStarts) return aStarts - bStarts;
+                return a.localeCompare(b, 'vi');
+              });
+
+              if (currentSuggestions.length === 0) {
+                hideAutocomplete();
+                return;
+              }
+
+              if (activeSuggestionIdx >= currentSuggestions.length) {
+                activeSuggestionIdx = 0;
+              }
+
+              autocompleteEl.innerHTML = currentSuggestions
+                .map((name, idx) => {
+                  const isHighlighted = idx === activeSuggestionIdx;
+                  return `
+                    <button
+                      type="button"
+                      data-suggest-name="${escapeHTML(name)}"
+                      class="w-full text-left px-2.5 py-1.5 text-xs font-bold flex items-center justify-between transition ${
+                        isHighlighted
+                          ? 'bg-blue-600 text-white'
+                          : 'text-slate-800 hover:bg-blue-50 hover:text-blue-900'
+                      }"
+                    >
+                      <span>${escapeHTML(name)}</span>
+                      <span class="text-[10px] ${isHighlighted ? 'text-blue-100' : 'text-slate-400'}">Chọn</span>
+                    </button>
+                  `;
+                })
+                .join('');
+
+              autocompleteEl.classList.remove('hidden');
+
+              autocompleteEl.querySelectorAll('[data-suggest-name]').forEach(btn => {
+                btn.addEventListener('mousedown', ev => {
+                  ev.preventDefault();
+                  applySuggestedName(btn.getAttribute('data-suggest-name'));
+                });
+              });
+            };
+
+            const commitEdit = () => {
+              if (!inputEl || !state.editingCell) return;
+              const nextVal = inputEl.value.trim();
+              state.schedule[state.editingCell.rowIndex][state.editingCell.colKey] = nextVal;
+              state.editingCell = null;
+              saveScheduleData();
+              showToast('Đã cập nhật vị trí trực trên bảng ma trận.', 'success');
+              renderLiveStatusBar();
+              renderOfficerFilterBar();
+              renderPersonalSummary();
+              renderMatrixTable();
+            };
+
+            const cancelEdit = () => {
+              state.editingCell = null;
+              renderMatrixTable();
+            };
+
+            if (selectEl && inputEl) {
+              selectEl.addEventListener('change', () => {
+                const chosen = selectEl.value;
+                if (!chosen) return;
+                const currentParts = parseNames(inputEl.value);
+                if (!currentParts.some(p => isSamePerson(p, chosen))) {
+                  currentParts.push(chosen);
+                  inputEl.value = currentParts.join(',');
+                }
+                hideAutocomplete();
+                inputEl.focus();
+              });
+            }
+
+            if (inputEl) {
+              inputEl.focus();
+              inputEl.select();
+              inputEl.addEventListener('input', () => {
+                activeSuggestionIdx = 0;
+                renderAutocomplete();
+              });
+              inputEl.addEventListener('blur', () => {
+                setTimeout(hideAutocomplete, 150);
+              });
+              inputEl.addEventListener('keydown', ev => {
+                const isDropdownOpen = autocompleteEl && !autocompleteEl.classList.contains('hidden') && currentSuggestions.length > 0;
+                if (isDropdownOpen && ev.key === 'ArrowDown') {
+                  ev.preventDefault();
+                  activeSuggestionIdx = (activeSuggestionIdx + 1) % currentSuggestions.length;
+                  renderAutocomplete();
+                  return;
+                }
+                if (isDropdownOpen && ev.key === 'ArrowUp') {
+                  ev.preventDefault();
+                  activeSuggestionIdx = (activeSuggestionIdx - 1 + currentSuggestions.length) % currentSuggestions.length;
+                  renderAutocomplete();
+                  return;
+                }
+                if (isDropdownOpen && (ev.key === 'Tab' || (ev.key === 'Enter' && activeSuggestionIdx >= 0))) {
+                  ev.preventDefault();
+                  applySuggestedName(currentSuggestions[activeSuggestionIdx]);
+                  return;
+                }
+                if (ev.key === 'Enter') {
+                  ev.preventDefault();
+                  commitEdit();
+                } else if (ev.key === 'Escape') {
+                  ev.preventDefault();
+                  if (isDropdownOpen) {
+                    hideAutocomplete();
+                  } else {
+                    cancelEdit();
+                  }
+                }
+              });
+            }
+
+            if (saveBtn) saveBtn.addEventListener('click', commitEdit);
+            if (cancelBtn) cancelBtn.addEventListener('click', cancelEdit);
+          };
+
+          td.addEventListener('click', openEditor);
+          td.addEventListener('keydown', ev => {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+              ev.preventDefault();
+              openEditor();
+            }
+          });
+        });
+      }
+    }
+
+    function renderAll() {
+      applyPageBackground();
+      renderHeader();
+      renderLiveStatusBar();
+      renderOfficerFilterBar();
+      renderPersonalSummary();
+      renderMatrixTable();
+    }
+
+    /**
+     * =========================================================================
+     * 5. XỬ LÝ MODAL ĐĂNG NHẬP QUẢN LÝ & ĐỒNG HỒ THỜI GIAN THỰC
+     * =========================================================================
+     */
+    function openLoginModal() {
+      const modal = document.getElementById('login-modal');
+      const userInput = document.getElementById('admin-username');
+      const pwInput = document.getElementById('admin-password');
+      const errBox = document.getElementById('login-error-msg');
+      if (!modal) return;
+
+      if (errBox) {
+        errBox.classList.add('hidden');
+        errBox.textContent = '';
+      }
+      if (userInput) {
+        userInput.value = '';
+      }
+      if (pwInput) {
+        pwInput.value = '';
+      }
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => userInput && userInput.focus(), 50);
+    }
+
+    function closeLoginModal() {
+      const modal = document.getElementById('login-modal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function bindGlobalEvents() {
+      const closeBtn = document.getElementById('close-login-modal-btn');
+      const cancelBtn = document.getElementById('cancel-login-btn');
+      const loginForm = document.getElementById('login-form');
+      const modal = document.getElementById('login-modal');
+
+      if (closeBtn) closeBtn.addEventListener('click', closeLoginModal);
+      if (cancelBtn) cancelBtn.addEventListener('click', closeLoginModal);
+
+      if (modal) {
+        modal.addEventListener('click', e => {
+          if (e.target === modal) closeLoginModal();
+        });
+      }
+
+      if (loginForm) {
+        loginForm.addEventListener('submit', e => {
+          e.preventDefault();
+          const userInput = document.getElementById('admin-username');
+          const pwInput = document.getElementById('admin-password');
+          const errBox = document.getElementById('login-error-msg');
+          const enteredUser = (userInput ? userInput.value : '').trim();
+          const enteredPass = (pwInput ? pwInput.value : '').trim();
+
+          const isValidUser = enteredUser === state.adminCredentials.username;
+          const isValidPass = simpleHash(enteredPass) === state.adminCredentials.passwordHash;
+
+          if (isValidUser && isValidPass) {
+            setAdminState(true, true);
+            closeLoginModal();
+            showToast('Đăng nhập Quản lý thành công! Bạn có thể bấm trực tiếp vào ô trên bảng để chỉnh sửa.', 'success');
+          } else if (errBox) {
+            errBox.textContent = 'Tên tài khoản hoặc mật khẩu chưa chính xác. Vui lòng kiểm tra lại.';
+            errBox.classList.remove('hidden');
+          }
+        });
+      }
+
+      setInterval(() => {
+        const clockEl = document.getElementById('vn-live-clock');
+        if (clockEl) {
+          const vnNow = getVietnamNowInfo();
+          clockEl.textContent = `${vnNow.dateFormatted} • ${vnNow.timeFormatted}`;
+        }
+      }, 1000);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      bindGlobalEvents();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
